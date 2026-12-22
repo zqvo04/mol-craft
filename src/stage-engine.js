@@ -1,0 +1,272 @@
+import { addAtom, bondBetween, createMolecule, measure, neighbors, totalCharge } from './model.js';
+import { add, cross, distance, dot, rotateAround, scale, sub, unit } from './geom.js';
+import { formula, implicitH } from './snap.js';
+import { loadPreset } from './presets.js';
+import {
+  amideSites, assignRS, axialEquatorialLabels, degreeOfUnsaturation, identifyFunctionalGroups, predictedIrBands, protonNmrSignals,
+} from './learning.js';
+import { NAME, diagnose, fromSmiles, josa, parseSmiles, sameMolecule, setStereo, stereoMatches } from './stage-chem.js';
+
+// 학습 스테이지의 순수 로직: 시작 분자·목표 판정·단서·채점·잠금·진행 저장. DOM과 3Dmol을 모른다.
+
+export function loadStart({ atom, smiles, preset, rs, ez }) {
+  if (preset) return loadPreset(preset);
+  if (atom) {
+    const mol = createMolecule();
+    addAtom(mol, atom, [0, 0, 0]);
+    return mol;
+  }
+  const mol = fromSmiles(smiles);
+  return rs || ez ? setStereo(mol, { rs, ez }) : mol;
+}
+
+// ---- 목표 판정 ---------------------------------------------------------------
+
+const matches = (mol, target) => sameMolecule(mol, target.smiles) && stereoMatches(mol, target);
+const angleGap = (a, b) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
+
+// 원자 목록을 '탄소 2개, 수소 1개'처럼 센다.
+function countNames(mol, atoms) {
+  const els = atoms.map((i) => mol.atoms[i].el);
+  return Object.keys(NAME).filter((el) => el !== 'H').concat('H').filter((el) => els.includes(el))
+    .map((el) => `${NAME[el]} ${els.filter((x) => x === el).length}개`).join(', ');
+}
+
+function pickProblem({ atoms }, { mol, selection }) {
+  if (selection.length !== 1) return '원자를 하나만 고른 뒤 결과를 확인하세요.';
+  const [chosen] = selection;
+  const heavy = mol.atoms[chosen].el === 'H' ? neighbors(mol, chosen)[0] : chosen;
+  if (atoms.includes(heavy)) return '';
+  const { el } = mol.atoms[heavy];
+  const target = atoms.find((i) => mol.atoms[i].el === el) ?? atoms[0];
+  const [now, goal] = [heavy, target].map((i) => countNames(mol, neighbors(mol, i)));
+  const picked = `고른 원자는 ${now}와 이어진 ${NAME[el]}입니다.`;
+  const wanted = josa(NAME[mol.atoms[target].el], '은', '는');
+  return mol.atoms[target].el === el && now === goal
+    ? `${picked} 찾는 ${wanted} 이웃은 같지만 분자 안의 위치가 다릅니다.`
+    : `${picked} 찾는 ${wanted} ${goal}와 이어져 있습니다.`;
+}
+
+function dihedralProblem({ atoms, target, tol, mirror }, { mol }) {
+  const now = measure(mol, atoms);
+  // gauche처럼 ±가 모두 정답인 배치는 mirror: true다. 180°와 −180°는 같은 배치다.
+  const targets = mirror || Math.abs(target) === 180 ? [target, -target] : [target];
+  if (targets.some((t) => angleGap(now, t) <= tol)) return '';
+  // 슬라이더가 −180°에서 180°까지라서 한 바퀴 넘겨 재지 않고 숫자 차이로 방향을 알려 준다.
+  const delta = targets.map((t) => t - now).reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
+  return `지금 이면각은 ${Math.round(now)}°입니다. 각도를 ${Math.round(Math.abs(delta))}°쯤 ${delta > 0 ? '늘려' : '줄여'} 보세요.`;
+}
+
+function overlapProblem({ min }, { mol, companion }) {
+  if (!companion) return '거울상을 돌려 원래 분자에 겹쳐 본 뒤 결과를 확인하세요.';
+  const count = overlapCount(mol, companion);
+  return count >= min ? '' : `지금은 원자 ${mol.atoms.length}개 가운데 ${count}개만 겹칩니다. ${min}개가 겹치는 각도를 찾아보세요.`;
+}
+
+function sweepProblem({ angles }, { visited }) {
+  const left = angles.filter((t) => !visited.some((v) => angleGap(v, t) <= 15));
+  return left.length ? `아직 확인하지 않은 각도가 있습니다. ${left.map((t) => `${t}°`).join(', ')} 근처까지 돌려 보세요.` : '';
+}
+
+const SITE = {
+  axial: 'axial 자리입니다. axial은 고리 평면에 거의 수직으로 섭니다',
+  equatorial: 'equatorial 자리입니다. equatorial은 고리 바깥쪽으로 비스듬히 뻗습니다',
+};
+
+function pickRingProblem({ kind }, { mol, selection }) {
+  if (selection.length !== 1) return '고리에 붙은 수소를 하나만 고른 뒤 결과를 확인하세요.';
+  const site = axialEquatorialLabels(mol).find((l) => l.substituent === selection[0]);
+  if (!site) return '고른 원자는 고리를 이루는 탄소입니다. 그 탄소에 붙은 수소를 고르세요.';
+  return site.kind === kind ? '' : `고른 자리는 ${SITE[site.kind]}. 찾는 것은 ${kind} 자리입니다.`;
+}
+
+function ringSubstituentProblem({ element, kind }, { mol }) {
+  const sites = axialEquatorialLabels(mol).filter((l) => mol.atoms[l.substituent].el !== 'H');
+  if (!sites.length) return `고리에 아직 ${josa(NAME[element], '이', '가')} 붙지 않았습니다. 고리의 수소 하나를 바꿔 보세요.`;
+  if (mol.atoms.filter((a) => a.el !== 'H').length > sites[0].ring.length + 1) return `붙인 원자가 너무 많습니다. ${NAME[element]} 하나만 남기세요.`;
+  const { el } = mol.atoms[sites[0].substituent];
+  if (el !== element) return `지금 고리에 붙은 것은 ${NAME[el]}입니다. ${josa(NAME[element], '을', '를')} 붙이세요.`;
+  return sites[0].kind === kind ? '' : `지금 붙인 곳은 ${SITE[sites[0].kind]}. 되돌린 뒤 ${kind} 자리의 수소를 바꿔 보세요.`;
+}
+
+// 통과하면 빈 문자열, 아니면 무엇이 다른지 적은 문장.
+const PROBLEM = {
+  build: (goal, { mol }) => diagnose(mol, goal),
+  pick: pickProblem,
+  dihedral: dihedralProblem,
+  overlap: overlapProblem,
+  sweep: sweepProblem,
+  pickRing: pickRingProblem,
+  ringSubstituent: ringSubstituentProblem,
+};
+
+const knownMistake = (step, mol) => step.wrong?.find((w) => matches(mol, w))?.say;
+
+function collect(step, { mol, found }) {
+  const { items } = step.goal;
+  const hit = items.find((item) => matches(mol, item));
+  if (hit && found.includes(hit.name)) {
+    return { ok: false, message: `이미 찾은 분자입니다(${hit.name}). 남은 ${items.length - found.length}개를 찾아보세요.` };
+  }
+  if (hit) {
+    const count = found.length + 1;
+    const ok = count === items.length;
+    return { ok, found: hit.name, message: ok ? step.feedback : `새로 찾았습니다: ${hit.name} (${count}/${items.length}). 남은 ${items.length - count}개도 찾아보세요.` };
+  }
+  const known = knownMistake(step, mol);
+  if (known) return { ok: false, message: known };
+  const [now, goals] = [formulaText(mol), [...new Set(items.map((item) => targetFormula(item.smiles)))]];
+  if (!goals.includes(now)) return { ok: false, message: `지금 분자식은 ${now}입니다. 찾는 분자의 분자식은 ${goals.join(' 또는 ')}입니다.` };
+  const left = items.find((item) => !found.includes(item.name));
+  return { ok: false, message: `분자식은 맞지만 이번에 찾는 분자가 아닙니다. ${diagnose(mol, left)}` };
+}
+
+// ok는 단계를 마쳤는지다. collect는 새 항목을 찾으면 ok가 false여도 found가 있으므로 실수로 세지 않는다.
+export function evaluate(step, ctx) {
+  if (step.goal.check === 'collect') return collect(step, ctx);
+  const problem = PROBLEM[step.goal.check](step.goal, ctx);
+  return problem ? { ok: false, message: knownMistake(step, ctx.mol) ?? problem } : { ok: true, message: step.feedback };
+}
+
+// ---- 단서와 결과 ---------------------------------------------------------------
+
+const CHARGE_SIGN = { 1: '⁺', '-1': '⁻' };
+
+function formulaText(mol) {
+  // Hill 표기는 암모니아를 H3N으로 적으므로 교과서처럼 NH₃로 바꾼다.
+  const text = formula(mol).replace(/^(H\d*)N$/, 'N$1').replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[d]);
+  return text + (CHARGE_SIGN[totalCharge(mol)] ?? '');
+}
+
+function targetFormula(smiles) {
+  const graph = parseSmiles(smiles);
+  const hydrogens = graph.atoms.reduce((sum, _, i) => sum + implicitH(graph, i), 0);
+  return formulaText({ atoms: [...graph.atoms, ...Array(hydrogens).fill({ el: 'H' })] });
+}
+
+const SPLITTING = { s: '단일선', d: '이중선', t: '삼중선', q: '사중선', quint: '오중선', sext: '육중선', sept: '칠중선' };
+
+const CLUES = {
+  formula: (mol) => [`분자식 ${formulaText(mol)}`],
+  // 띠의 이름은 작용기를 그대로 말해 주므로 위치와 모양만 보인다.
+  ir: (mol) => {
+    const bands = predictedIrBands(mol);
+    return bands.length ? bands.map((b) => `IR ${b.range} · ${b.character}`) : ['IR에 O–H, N–H, C=O, C≡N 띠가 없음'];
+  },
+  nmr: (mol) => {
+    const { signals } = protonNmrSignals(mol);
+    return [`¹H NMR 신호 ${signals.length}개: ${signals.map((s) => `${s.integral}H ${SPLITTING[s.multiplicity] ?? s.multiplicity}`).join(', ')}`];
+  },
+};
+
+export function cluesFor(step) {
+  const mol = fromSmiles(step.goal.smiles);
+  return (step.clues ?? Object.keys(CLUES)).flatMap((key) => CLUES[key](mol));
+}
+
+// identifyFunctionalGroups는 나이트릴·아마이드·암모늄의 질소도 '아민성'이라 부른다.
+// 피드백이 틀린 이름을 가르치지 않도록 단일결합뿐인 중성 질소가 있을 때만 남긴다.
+function groupNames(mol) {
+  const amides = new Set(amideSites(mol).map((site) => site.nitrogen));
+  const amine = mol.atoms.some((a, i) => a.el === 'N' && !a.charge && !amides.has(i)
+    && mol.bonds.every((b) => (b.i !== i && b.j !== i) || b.order === 1));
+  return identifyFunctionalGroups(mol).filter((g) => g.key !== 'amine' || amine).map((g) => g.label);
+}
+
+// 가장 눈여겨볼 원자(다중결합이 있는 곳, 다음으로 가지가 많은 곳)의 결합각.
+function centralAngle(mol) {
+  const heavyFirst = (i) => neighbors(mol, i).sort((a, b) => (mol.atoms[a].el === 'H') - (mol.atoms[b].el === 'H'));
+  const rank = (i) => {
+    const around = heavyFirst(i);
+    return Math.max(...around.map((n) => bondBetween(mol, i, n).order)) * 10 + around.filter((n) => mol.atoms[n].el !== 'H').length;
+  };
+  const centers = mol.atoms.map((_, i) => i).filter((i) => neighbors(mol, i).length >= 2);
+  if (!centers.length) return null;
+  const center = centers.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+  const [a, b] = heavyFirst(center);
+  return `모형에서 잰 ${mol.atoms[a].el}–${mol.atoms[center].el}–${mol.atoms[b].el} 결합각 ${Math.round(measure(mol, [a, center, b]))}°`;
+}
+
+export function resultFacts(mol) {
+  const unsaturation = degreeOfUnsaturation(mol);
+  const groups = groupNames(mol);
+  return [
+    `분자식 ${formulaText(mol)}`,
+    unsaturation.valid && unsaturation.counts.C && `불포화도 ${unsaturation.value}(고리와 π 결합의 수)`,
+    groups.length && `작용기 ${groups.join(', ')}`,
+    centralAngle(mol),
+  ].filter(Boolean);
+}
+
+// ---- 거울상과 입체 표시 ----------------------------------------------------------
+
+// center–axisAtom 결합을 포함하는 평면으로 반사한 거울상을 그 결합 둘레로 angle만큼 돌린다.
+// 축과 중심이 항상 겹쳐 있으므로 학습자는 각도 하나만 돌려 겹침을 시험할 수 있다.
+export function mirrorOverlay(mol, center, axisAtom, angle) {
+  const c = mol.atoms[center].pos;
+  const axis = unit(sub(mol.atoms[axisAtom].pos, c));
+  const ref = neighbors(mol, center).find((i) => i !== axisAtom);
+  const normal = unit(cross(axis, sub(mol.atoms[ref].pos, c)));
+  return {
+    atoms: mol.atoms.map((a) => {
+      const p = sub(a.pos, c);
+      const reflected = sub(p, scale(normal, 2 * dot(p, normal)));
+      return { ...a, pos: add(c, rotateAround(reflected, [0, 0, 0], axis, angle)) };
+    }),
+    bonds: mol.bonds.map((b) => ({ ...b })),
+  };
+}
+
+// 같은 원소가 0.35 Å 안에 있으면 겹친 것으로 센다.
+export const overlapCount = (mol, other) => mol.atoms.filter((a) =>
+  other.atoms.some((b) => b.el === a.el && distance(a.pos, b.pos) < 0.35)).length;
+
+// 원자 atom이 화면 뒤(-z)를 향하도록 분자 전체를 강체 회전한다. 회전이므로 R/S는 보존된다.
+export function orientAway(mol, center, atom) {
+  const c = mol.atoms[center].pos;
+  const dir = unit(sub(mol.atoms[atom].pos, c));
+  const back = [0, 0, -1];
+  const raw = cross(dir, back);
+  const axis = Math.hypot(...raw) > 1e-6 ? raw : [1, 0, 0];
+  const angle = (Math.acos(Math.max(-1, Math.min(1, dot(dir, back)))) * 180) / Math.PI;
+  return mol.atoms.map((a) => rotateAround(a.pos, c, axis, angle));
+}
+
+// R/S가 정해지는 첫 중심의 우선순위 배지. 없으면 빈 배열.
+export function cipLabels(mol) {
+  const center = mol.atoms.findIndex((_, i) => assignRS(mol, i));
+  if (center === -1) return [];
+  return assignRS(mol, center).priorities.map(({ atom, priority }) => ({ atom, text: String(priority), center }));
+}
+
+// ---- 별·진행·잠금 ---------------------------------------------------------------
+
+export const starsFor = (mistakes) => (mistakes === 0 ? 3 : mistakes <= 2 ? 2 : 1);
+
+export const PROGRESS_KEY = 'molcraft:progress';
+export const emptyProgress = () => ({ v: 1, stages: {} });
+
+export function parseProgress(raw) {
+  try {
+    const data = JSON.parse(raw);
+    return data?.v === 1 && data.stages && typeof data.stages === 'object' ? data : emptyProgress();
+  } catch { return emptyProgress(); }
+}
+
+// 다시 풀어도 최고 기록만 남긴다.
+export const recordStage = (progress, id, stars) => ({
+  ...progress,
+  stages: { ...progress.stages, [id]: Math.max(stars, progress.stages[id] ?? 0) },
+});
+
+export const nextStage = (stages, progress) => stages.find((s) => !progress.stages[s.id]) ?? null;
+
+const CLEARS_TO_OPEN_NEXT_WORLD = 4;
+
+// 월드 안에서는 순서대로, 다음 월드의 첫 스테이지는 앞 월드에서 4개를 깨면 열린다.
+export function isUnlocked(worlds, progress, id) {
+  const w = worlds.findIndex((world) => world.stages.some((s) => s.id === id));
+  const k = worlds[w].stages.findIndex((s) => s.id === id);
+  if (k > 0) return Boolean(progress.stages[worlds[w].stages[k - 1].id]);
+  return w === 0 || worlds[w - 1].stages.filter((s) => progress.stages[s.id]).length >= CLEARS_TO_OPEN_NEXT_WORLD;
+}

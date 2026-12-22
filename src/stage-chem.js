@@ -10,11 +10,11 @@ import { RING_TEMPLATES, insertRingTemplate } from './presets.js';
 import { stereochemicalAssignments } from './learning.js';
 import { layout } from './sketch2d.js';
 
-const NAME = {
+export const NAME = {
   H: '수소', B: '붕소', C: '탄소', N: '질소', O: '산소', F: '플루오린', Si: '규소', P: '인', S: '황', Cl: '염소', Br: '브로민', I: '아이오딘',
 };
 // 받침이 있으면 앞 조사, 없으면 뒤 조사(탄소가·인이).
-const josa = (word, withFinal, without) =>
+export const josa = (word, withFinal, without) =>
   word + ((word.charCodeAt(word.length - 1) - 0xac00) % 28 ? withFinal : without);
 
 const isH = (mol, i) => mol.atoms[i].el === 'H';
