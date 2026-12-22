@@ -94,7 +94,7 @@ export function initStages(host) {
     hovered = ''; // 다시 그리면 강조가 지워진다.
     const s = step();
     nextButton.disabled = s?.kind === 'quiz' && !run.solved;
-    nextButton.textContent = s?.kind === 'read' && run.stage.steps[run.index + 1].kind === 'do' ? '조립하러 가기'
+    nextButton.textContent = s?.kind === 'read' && run.stage.steps[run.index + 1]?.kind === 'do' ? '조립하러 가기'
       : playing() ? (run.failed ? '고쳐 보기' : '결과 확인') : '계속';
     if (s?.kind !== 'do') return;
     const mol = host.mol();
@@ -170,7 +170,9 @@ export function initStages(host) {
   }
 
   function reset() {
-    run.undo.push(structuredClone(host.mol()));
+    // 바뀐 것이 없으면 되돌릴 것도 없다.
+    if (JSON.stringify(host.mol()) !== JSON.stringify(run.origin)) run.undo.push(structuredClone(host.mol()));
+    run.failed = false;
     clearCard();
     restore(structuredClone(run.origin));
   }
@@ -269,11 +271,14 @@ export function initStages(host) {
 
   // ---- 입력 ------------------------------------------------------------------
 
-  let pressed = null;
-  $('viewer').addEventListener('pointerdown', (ev) => { pressed = [ev.clientX, ev.clientY]; });
+  let pressed = null; // { x, y, moved } — moved는 누른 채로 가장 멀리 간 거리(되돌아와도 줄지 않는다)
+  $('viewer').addEventListener('pointerdown', (ev) => { pressed = { x: ev.clientX, y: ev.clientY, moved: 0 }; });
+  document.addEventListener('pointermove', (ev) => {
+    if (pressed && ev.buttons) pressed.moved = Math.max(pressed.moved, Math.hypot(ev.clientX - pressed.x, ev.clientY - pressed.y));
+  });
   function onClick(ev) {
     // 5px 넘게 끌었으면 분자를 돌린 것이므로 조립하지 않는다.
-    if (!pressed || Math.hypot(ev.clientX - pressed[0], ev.clientY - pressed[1]) > 5 || !touchable()) return;
+    if (!pressed || pressed.moved > 5 || !touchable()) return;
     tap(host.pick(ev, PAIR_TOOLS.has(run.tool)));
   }
   let hovered = '';

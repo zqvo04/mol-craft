@@ -33,6 +33,9 @@ test('스테이지는 자유 조립 저장본을 덮어쓰지 않고 편집 단�
   const keys = app.slice(app.indexOf("document.addEventListener('keydown', (ev) => {\n  if (['INPUT'"));
   const [camera, guard, escape] = ['CAMERA_KEYS.has(k)', 'if (stageSession) {', "ev.key === 'Escape'"].map((s) => keys.indexOf(s));
   assert.ok(camera > 0 && camera < guard && guard < escape);
+  // 공유 링크를 받는 동안 들어오면 자리표시 분자가 저장본을 덮어쓴다.
+  assert.match(await source('index.html'), /id="stage-open"[^>]* disabled/);
+  assert.match(app, /restoreOnLoad\(\)\.finally\(\(\) => \{ \$\('stage-open'\)\.disabled = false; \}\)/);
   assert.match(app, /viewerEl\.addEventListener\('click', \(ev\) => \{\s*if \(stageSession\) \{[^}]*return; \}/);
 });
 

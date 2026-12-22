@@ -6,6 +6,8 @@
 :is(#stage-map, #stage-player) summary { cursor: pointer; }
 :is(#stage-map, #stage-player) summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
 
+#stage-open:disabled { opacity: .45; cursor: progress; }
+
 #stage-map { width: min(760px, calc(100vw - 40px)); max-height: calc(100vh - 40px); padding: 0 22px 22px; border: 1px solid var(--line); border-radius: 24px; color: var(--fg); background: var(--surface); }
 #stage-map::backdrop { background: rgba(5, 7, 13, .55); }
 .stage-map-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 14px; padding: 18px 0 12px; background: var(--surface); }

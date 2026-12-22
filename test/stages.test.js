@@ -46,7 +46,20 @@ test('월드: 번호 순서, ID, 보스 위치가 맞고 모든 월드 파일이
       assert.equal(stage.boss === true, k === world.stages.length - 1, `${stage.id}: 보스는 월드의 마지막 스테이지 하나입니다`);
     });
   });
+  for (const stage of STAGES) assert.notEqual(stage.steps.at(-1).kind, 'read', `${stage.id}: 마지막 단계는 read일 수 없습니다`);
   for (const stage of STAGES) assert.ok(WORLDS.some((w) => w.id === stage.world.id && w.title === stage.world.title), stage.id);
+});
+
+// 화면은 이 문자열들을 innerHTML과 속성에 그대로 넣는다.
+test('콘텐츠 문자열에는 마크업으로 읽힐 글자가 없다', () => {
+  const visit = (value, at) => {
+    if (typeof value === 'string') assert.doesNotMatch(value, /[<>"&]/, `${at}: < > " & 는 쓸 수 없습니다`);
+    else if (value && typeof value === 'object') for (const [key, child] of Object.entries(value)) visit(child, `${at}.${key}`);
+  };
+  for (const world of WORLDS) {
+    visit({ ...world, stages: [] }, world.id);
+    for (const stage of world.stages) visit(stage, stage.id);
+  }
 });
 
 test('정답 기록은 모두 실제 do 단계를 가리킨다', () => {

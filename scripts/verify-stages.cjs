@@ -79,10 +79,11 @@ const server = createServer((req, res) => {
       await page.evaluate((stages) => localStorage.setItem('molcraft:progress', JSON.stringify({ v: 1, stages })), Object.fromEntries(cleared));
       await page.click('#stage-open');
       await shot(`${id}-map`);
-      let submittedEmpty = false;
+      let recovered = false; // 월드의 첫 조립 단계에서 한 번, 실패한 뒤 되살리는 길을 확인한다.
 
       for (const [index, stage] of world.stages.entries()) {
         await page.click(`${index ? '#stage-body [data-go' : '[data-stage'}="${stage.id}"]`);
+        let failedHere = false;
         let clicked = false; // 스테이지의 첫 원자 조작은 진짜 마우스로, 나머지는 목록 버튼으로 한다.
         const press = async (atom) => { if (clicked) await pickInList(atom); else await click(atom); };
         const perform = async (ops) => {
@@ -101,15 +102,29 @@ const server = createServer((req, res) => {
           await shot(`${stage.id}-${k}-${step.kind}`);
           if (step.kind === 'quiz') await page.click(`[data-option="${step.options.findIndex((o) => o.ok)}"]`);
           if (step.kind === 'do') {
-            if (!submittedEmpty) {
-              submittedEmpty = true;
+            const runs = step.type === 'collect' ? solutions[at] : [solutions[at]];
+            if (!recovered && step.tools) {
+              recovered = failedHere = true;
+              const atoms = () => page.evaluate(() => JSON.stringify(window.__probe.state.mol));
+              const origin = await atoms();
               await page.click('#stage-next');
               assert.ok(await page.isVisible('#stage-result.retry'), `${at}: 빈 제출은 실패 카드를 띄워야 한다`);
               assert.equal(await page.textContent('#stage-next'), '고쳐 보기', at);
               await shot(`${stage.id}-${k}-fail`);
-              await page.click('#stage-next');
+              await page.click('#stage-reset');
+              assert.equal(await page.textContent('#stage-next'), '결과 확인', `${at}: 처음부터 뒤에는 다시 제출할 수 있어야 한다`);
+              assert.equal(await card(), '', at);
+              assert.ok(await page.isDisabled('#stage-undo'), `${at}: 바뀐 것이 없으면 되돌릴 것도 없어야 한다`);
+              await perform(runs[0].slice(0, 1));
+              const edited = await atoms();
+              assert.notEqual(edited, origin, at);
+              await page.click('#stage-reset');
+              assert.equal(await atoms(), origin, `${at}: 처음부터`);
+              await page.click('#stage-undo');
+              assert.equal(await atoms(), edited, `${at}: 처음부터를 되돌리기`);
+              await page.click('#stage-undo');
+              assert.equal(await atoms(), origin, `${at}: 되돌리기`);
             }
-            const runs = step.type === 'collect' ? solutions[at] : [solutions[at]];
             for (const [n, ops] of runs.entries()) {
               await perform(ops);
               await page.click('#stage-next');
@@ -122,7 +137,7 @@ const server = createServer((req, res) => {
           assert.equal(await page.isDisabled('#stage-next'), false, at);
           await page.click('#stage-next');
         }
-        assert.match(await page.textContent('.stage-clear'), index ? /★★★/ : /★★☆/, stage.id);
+        assert.match(await page.textContent('.stage-clear'), failedHere ? /★★☆/ : /★★★/, stage.id);
         if (stage.boss) assert.match(await page.textContent('.stage-clear'), /월드 정복/);
         await shot(`${stage.id}-clear`);
       }

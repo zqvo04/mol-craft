@@ -2058,6 +2058,11 @@ applyLevel(document.documentElement.dataset.level);
 document.addEventListener('mol-craft-catalog-load', (event) => {
   const { molecule, name } = event.detail ?? {};
   if (!molecule?.atoms?.length) return;
+  if (stageSession) { // 스테이지 중에 늦게 도착하면 저장만 해 두고 나갈 때 불러온다.
+    stageSession.arrived = event.detail;
+    try { localStorage.setItem(LS_KEY, encodeState(molecule)); } catch { /* 저장 불가여도 나갈 때 불러온다 */ }
+    return;
+  }
   pushUndo();
   state.mol = molecule;
   state.selection = [];
@@ -2148,7 +2153,7 @@ initStages({
     viewer.resize();
   },
   end() {
-    const { saved, view } = stageSession;
+    const { saved, view, arrived } = stageSession;
     stageHover([]);
     stageSession = null;
     delete document.body.dataset.stage;
@@ -2157,7 +2162,8 @@ initStages({
     viewer.resize();
     render();
     viewer.setView(view);
-    if (saved.flat) $('view2d').click();
+    if (arrived) document.dispatchEvent(new CustomEvent('mol-craft-catalog-load', { detail: arrived }));
+    else if (saved.flat) $('view2d').click();
   },
   load(mol, keepView) { state.mol = mol; firstRender = !keepView; },
   refresh() {
@@ -2214,7 +2220,8 @@ async function restoreOnLoad() {
   checkSnaps();
   render();
 }
-restoreOnLoad();
+// 공유 링크를 받는 동안 스테이지에 들어가면 자리표시 분자가 저장본을 덮어쓰므로 끝난 뒤에 연다.
+restoreOnLoad().finally(() => { $('stage-open').disabled = false; });
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
