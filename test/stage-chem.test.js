@@ -378,3 +378,33 @@ test('스테이지 경로: 사이토신을 유라실로 바꿀 수 있다', () =
   assert.ok(sameMolecule(m, 'O=C1C=CNC(=O)N1'));
   assert.ok(m.atoms.every((a) => atomCharge(a) === 0));
 });
+
+test('flip: 고리 밖 C=C의 E와 Z를 맞바꾼다', () => {
+  const m = setStereo(fromSmiles('CC=CC'), { ez: 'E' });
+  for (const ez of ['Z', 'E']) {
+    run(m, [['flip', 1, 2]]);
+    assert.ok(stereoMatches(m, { ez }), ez);
+    assert.ok(sameMolecule(m, 'CC=CC'));
+    assertSoundGeometry(m, `flip ${ez}`);
+  }
+  const alkyne = run(fromSmiles('CC#CC'), [['bond', 1, 2], ['bond', 1, 2], ['flip', 2, 1]]);
+  assert.ok(sameMolecule(alkyne, 'CC=CC') && stereoMatches(alkyne, { ez: 'Z' }));
+});
+
+test('flip: 입체중심의 배열은 그대로 둔다', () => {
+  for (const rs of ['R', 'S']) {
+    const m = setStereo(fromSmiles('CC(O)C=CC'), { rs, ez: 'E' });
+    run(m, [['flip', 3, 4]]);
+    assert.ok(stereoMatches(m, { rs, ez: 'Z' }), rs);
+  }
+});
+
+test('flip: 고리 밖 C=C가 아니면 거절', () => {
+  assertRefused(fromSmiles('CCCC'), 'flip', 1, 2);
+  assertRefused(fromSmiles('CC#CC'), 'flip', 1, 2);
+  assertRefused(fromSmiles('C1=CCCCC1'), 'flip', 0, 1);
+  assertRefused(fromSmiles('C1=CC=CC=C1'), 'flip', 0, 1);
+  assertRefused(fromSmiles('CC=CC'), 'flip', 0, 3);
+  assertRefused(fromSmiles('CC=CC'), 'flip', 1);
+  assertRefused(fromSmiles('CC=O'), 'flip', 1, 2);
+});

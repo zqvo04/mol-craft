@@ -367,8 +367,20 @@ function changeCharge(mol, i, delta) {
   return fitHydrogens(mol, atom) ? OK : no(`이 ${NAME[atom.el]}에는 뗄 수소가 없어 전하를 바꿀 수 없습니다.`);
 }
 
+function flipAlkene(mol, i, j) {
+  const bond = bondBetween(mol, i, j);
+  if (!bond) return no('이중결합으로 이어진 두 탄소를 골라 주세요.');
+  if (!branchAtoms(mol, i, j)) return no('고리 안의 결합은 고리에 묶여 있어 뒤집을 수 없습니다.');
+  if (bond.order !== 2 || mol.atoms[i].el !== 'C' || mol.atoms[j].el !== 'C') {
+    return no('탄소와 탄소 사이의 이중결합만 뒤집을 수 있습니다.');
+  }
+  flipDoubleBond(mol, [i, j]);
+  return OK;
+}
+
 function edit(mol, tool, i, j) {
   if (tool === 'bond') return changeBond(mol, i, j);
+  if (tool === 'flip') return flipAlkene(mol, i, j);
   if (tool === 'erase') return eraseAtom(mol, i);
   if (tool === '+' || tool === '-') return changeCharge(mol, i, tool === '+' ? 1 : -1);
   if (tool === 'benzene' || tool === 'cyclohexane') return attachRing(mol, tool, i);
