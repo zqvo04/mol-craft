@@ -46,7 +46,7 @@ export default {
 ```
 
 - `start`: `{ atom: 'C' }`(수소 없는 원자 하나) | `{ smiles: 'CCO' }` | `{ preset: 'cyclohexane_chair' }`. 선택 항목 `rs`, `ez`로 시작 입체 배열을 지정한다. 생략하면 직전 `do`의 분자를 이어 쓴다.
-- `tools`: 원소 기호, `'bond'`(결합 만들기·차수 올리기), `'erase'`, `'+'`, `'-'`, 고리 조각 `'benzene' | 'cyclohexane'`.
+- `tools`: 원소 기호, `'bond'`(결합 만들기·차수 올리기), `'erase'`, `'flip'`(고리 밖 C=C의 E/Z 뒤집기), `'+'`, `'-'`, 고리 조각 `'benzene' | 'cyclohexane'`.
 - `type`: `build` 조립 · `transform` 변환 · `collect` 수집 · `riddle` 추리 · `pick` 찾기 · `torsion` 회전 · `mirror` 겹치기. 화면의 미션 배지다.
 - `goal.check`:
   - `build { smiles, rs?, ez? }` — `rs`/`ez`는 정렬한 배열을 쉼표로 잇고 허용안을 `|`로 나눈다: `'R'`, `'R,R|S,S'`, `'E'`.
@@ -194,6 +194,7 @@ SDD 작업 폴더의 `reference/`(git에 없음)에 v1 시제품이 있다: `sta
 - `applyOp(mol, tool, i, j) → { ok: true } | { ok: false, reason: string }` — 제자리 변경. 실패하면 mol을 바꾸지 않는다. `reason`은 학습자에게 보일 한국어 문장.
   - 원소: H를 누르면 그 자리를 치환(자리 방향 유지), 무거운 원자를 누르면 빈 자리에 붙이고, 빈 자리가 없으면 그 원자의 H 하나를 치환. `H`는 빈 자리에만 붙는다.
   - `bond`: 결합된 두 원자면 차수를 1→2→3→1로 바꾸며 양 끝 H를 떼거나 채운다(3차가 불가능하면 1로). 결합이 없으면 양쪽 H를 하나씩 떼고 단일결합으로 잇는다. 방향족 결합은 거절.
+  - `flip`: 결합된 두 원자가 고리 밖 C=C일 때 한쪽 끝을 180° 돌려 E와 Z를 바꾼다. 그 외 결합은 이유와 함께 거절.
   - `erase`: 무거운 원자와 떨어져 나간 가지를 지우고 빈 자리를 H로 채운다. 마지막 무거운 원자는 거절.
   - `+` / `-`: 형식전하를 ±1(범위 −1…+1) 바꾸고 `chargeValenceCap`에 맞춰 H를 조정.
   - 고리 조각: H 하나를 `RING_TEMPLATES` 조각으로 치환.
