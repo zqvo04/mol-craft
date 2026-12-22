@@ -1,9 +1,11 @@
-const CACHE_NAME = 'mol-craft-shell-v3';
+const CACHE_NAME = 'mol-craft-shell-v4';
 const APP_SHELL = [
   './', './index.html', './offline.html', './manifest.webmanifest', './icons/mol-craft-icon.svg',
   './src/app.js', './src/io.js', './src/uff.js', './src/model.js', './src/snap.js', './src/params.js',
   './src/presets.js', './src/geom.js', './src/share.js', './src/sketch2d.js', './src/catalog.js',
-  './src/catalog.css', './src/learning.js', './src/menu-select.js'
+  './src/catalog.css', './src/learning.js', './src/menu-select.js',
+  './src/stage-chem.js', './src/stage-engine.js', './src/stage-map.js', './src/stage-ui.js', './src/stage-view.js', './src/stages.css',
+  './src/stages/index.js', './src/stages/w01-shape.js', './src/stages/w02-alkanes.js'
 ];
 const VIEWER_LIB = 'https://cdn.jsdelivr.net/npm/3dmol@3.0.0/build/3Dmol-min.js';
 

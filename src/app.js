@@ -15,6 +15,8 @@ import { renderSVG, layout, nextChainDir } from './sketch2d.js';
 import { initCatalog } from './catalog.js';
 import { amideSites, compareStructuralIsomerCandidate, electrostaticContacts, formalChargeSummary, nucleobaseLabels, peptideBackboneTorsions, predictedIrBands, protonNmrSignals, qualitativePartialCharges, scanTorsion, stereochemicalAssignments, summarizeStructure, torsionInterpretation } from './learning.js';
 import { createMenuSelect } from './menu-select.js';
+import { initStages } from './stage-ui.js';
+import { cipLabels } from './stage-engine.js';
 
 const ELEMENTS = ['H', 'C', 'N', 'O', 'F', 'S', 'P', 'Cl', 'Si', 'B', 'Br', 'I'];
 
@@ -48,8 +50,10 @@ const LS_KEY = 'molcraft:last';
 // render()가 불릴 때마다 동기로 쓰면(마우스 이동·슬라이더 한 칸마다) 문자열 직렬화 +
 // localStorage 쓰기가 프레임을 막는다. 마지막 조작에서 400 ms 뒤 한 번만 쓴다.
 let saveTimer;
+let stageSession = null; // 학습 스테이지 중이면 콜백과 자유 조립 상태(saved), 화면 장식(decor)을 담는다.
 function saveLocal() {
   clearTimeout(saveTimer);
+  if (stageSession) return; // 스테이지 분자가 사용자의 작업을 덮어쓰지 않게 한다.
   saveTimer = setTimeout(() => {
     try { localStorage.setItem(LS_KEY, encodeState(state.mol)); }
     catch { /* 용량 초과·프라이빗 모드 등은 무시한다. 저장 실패가 앱을 막으면 안 된다. */ }
@@ -231,6 +235,8 @@ function render() {
     stick: { radius: 0.14, colorfunc: (atom) => colors[atom.serial] },
   });
 
+  if (stageSession) drawStageDecor();
+
   // 선택 표시는 원자를 덮는 반투명 구가 아니라 원자 위에 뜨는 순서 배지다 — 구는 원소 색과
   // 모양을 가렸고, 무엇보다 "몇 번째로 고른 원자인지"를 보여주지 못했다(이면각은 순서가
   // 의미를 갖는다: i-j-k-l).
@@ -276,6 +282,7 @@ function render() {
   updateHistoryControls();
   renderMaterialControls();
   saveLocal();
+  stageSession?.onRender();
 }
 
 // 문제 원자의 3D 좌표를 화면 좌표로 옮겨 글로우 div를 얹는다. modelToScreen은 페이지
@@ -1641,6 +1648,7 @@ function handleBondClick(hit) {
 
 // ---- 일반 클릭(드래그 없는 pointerup) -------------------------------------
 viewerEl.addEventListener('click', (ev) => {
+  if (stageSession) { stageSession.onClick(ev); return; }
   if (ev.target.closest('.slot-button, .anchor-candidate')) return;
   if (suppressViewerClick) {
     suppressViewerClick = false;
@@ -1879,6 +1887,13 @@ document.addEventListener('keydown', (ev) => {
     if (ev.shiftKey) heldKeys.add('shift'); else heldKeys.delete('shift');
     return;
   }
+  // 스테이지에서는 카메라와 되돌리기만 남긴다. 원소·삭제·복제 단축키는 목표를 우회할 수 있다.
+  if (stageSession) {
+    if (!(ev.ctrlKey || ev.metaKey)) return;
+    if (['a', 'd', 'y', 'z'].includes(k)) ev.preventDefault(); // 브라우저의 전체 선택·북마크도 막는다.
+    if (k === 'z' && !ev.shiftKey) stageSession.undo();
+    return;
+  }
   if (ev.key === 'Escape') {
     state.selection = [];
     state.selectedBond = null;
@@ -2060,6 +2075,121 @@ document.addEventListener('mol-craft-catalog-load', (event) => {
 });
 
 initCatalog();
+
+// ---- 학습 스테이지 연결 -----------------------------------------------------
+// stage-ui.js는 이 host를 통해서만 뷰어·분자를 만진다. 조립 규칙은 stage-chem.applyOp이 맡는다.
+let stageHoverShapes = [];
+function stageHover(atoms) {
+  for (const s of stageHoverShapes) viewer.removeShape(s);
+  stageHoverShapes = atoms.map((i) => {
+    const [x, y, z] = state.mol.atoms[i].pos;
+    return viewer.addSphere({ center: { x, y, z }, radius: 0.46, color: '#facc15', opacity: 0.35 });
+  });
+}
+
+function drawStageDecor() {
+  const { companion, labels, marks = [] } = stageSession.decor;
+  const { atoms, bonds } = state.mol;
+  stageHover([]); // 조작 뒤에는 원자 번호와 좌표가 달라져 있을 수 있다.
+  // XYZ에는 결합 정보가 없어 모든 결합이 한 줄로 보인다. 스테이지에서는 차수가 곧 결과라 그대로 그린다.
+  const drawn = viewer.getModel().selectedAtoms({});
+  for (const a of drawn) Object.assign(a, { bonds: [], bondOrder: [] });
+  for (const { i, j, order } of bonds) {
+    drawn[i].bonds.push(j); drawn[i].bondOrder.push(order);
+    drawn[j].bonds.push(i); drawn[j].bondOrder.push(order);
+  }
+  if (companion) {
+    viewer.addModel(toXYZ(companion), 'xyz').setStyle({}, {
+      sphere: { radius: 0.24, opacity: 0.75, colorfunc: (atom) => CPK_COLOR[companion.atoms[atom.serial].el] },
+      stick: { radius: 0.07, color: '#a855f7' },
+    });
+  }
+  for (const i of marks) {
+    const [x, y, z] = atoms[i].pos;
+    selectionShapes.push(viewer.addSphere({ center: { x, y, z }, radius: 0.5, color: '#38bdf8', opacity: 0.5 }));
+  }
+  const badge = (i, text, backgroundColor, screenOffset) => {
+    const [x, y, z] = atoms[i].pos;
+    overlayLabels.push(viewer.addLabel(text, {
+      position: { x, y, z }, backgroundColor, backgroundOpacity: 0.95, fontColor: '#ffffff', fontSize: 14,
+      borderThickness: 0, alignment: 'center', inFront: true, ...(screenOffset && { screenOffset }),
+    }));
+  };
+  for (const { atom, text } of labels ? cipLabels(state.mol) : []) badge(atom, text, '#7c3aed');
+  atoms.forEach((a, i) => {
+    if (atomCharge(a)) badge(i, atomCharge(a) > 0 ? '+' : '−', atomCharge(a) > 0 ? '#1d4ed8' : '#b91c1c', { x: 20, y: 20 });
+  });
+}
+
+// 분자가 자라 화면 밖으로 나가면 전체가 보이게 다시 맞춘다.
+function stageFit() {
+  const box = viewerEl.getBoundingClientRect();
+  const outside = state.mol.atoms.some(({ pos: [x, y, z] }) => {
+    const p = viewer.modelToScreen({ x, y, z });
+    const [left, top] = [p.x - window.scrollX - box.left, p.y - window.scrollY - box.top];
+    return left < 24 || top < 24 || left > box.width - 24 || top > box.height - 24;
+  });
+  if (outside) viewer.zoomTo();
+  viewer.render();
+}
+
+initStages({
+  begin(session) {
+    clearTimeout(saveTimer);
+    try { localStorage.setItem(LS_KEY, encodeState(state.mol)); } catch { /* 저장 불가여도 메모리의 saved로 복원한다 */ }
+    const { tool, flat } = state;
+    if (flat) $('view2d').click();
+    setTool('view');
+    const saved = { ...state, tool, flat };
+    clearTimeout(saveTimer);
+    stageSession = { ...session, saved, view: viewer.getView(), decor: {} };
+    Object.assign(state, { selection: [], colorBy: 'element' });
+    document.body.dataset.stage = 'on';
+    viewer.resize();
+  },
+  end() {
+    const { saved, view } = stageSession;
+    stageHover([]);
+    stageSession = null;
+    delete document.body.dataset.stage;
+    Object.assign(state, saved, { flat: false });
+    setTool(saved.tool);
+    viewer.resize();
+    render();
+    viewer.setView(view);
+    if (saved.flat) $('view2d').click();
+  },
+  load(mol, keepView) { state.mol = mol; firstRender = !keepView; },
+  refresh() {
+    const fresh = firstRender;
+    render();
+    if (fresh) { viewer.zoom(1.5); stageFit(); } // zoomTo는 작은 분자를 너무 멀리서 잡는다.
+  },
+  fit: stageFit,
+  decorate(decor) { stageSession.decor = decor; },
+  mol: () => state.mol,
+  // 누른 곳의 원자 [i], 없고 withBonds면 결합의 두 원자 [i, j], 둘 다 없으면 [].
+  pick(ev, withBonds) {
+    const hits = pickAtomCandidates(ev.pageX, ev.pageY, 32); // 크게 확대한 구의 가장자리까지 잡는다.
+    // 의자형의 axial H처럼 앞뒤로 겹치면 눈에 보이는 앞쪽 원자를 고른다(화면 쪽이 +z).
+    const [qx, qy, qz, qw] = viewer.getView().slice(4);
+    const depth = ({ index }) => {
+      const [x, y, z] = state.mol.atoms[index].pos;
+      return 2 * (qx * qz - qw * qy) * x + 2 * (qy * qz + qw * qx) * y + (1 - 2 * (qx * qx + qy * qy)) * z;
+    };
+    const hit = hits.filter((h) => h.distance < hits[0].distance + 16).sort((a, b) => depth(b) - depth(a))[0]?.index ?? -1;
+    const bond = hit === -1 && withBonds ? pickBond(ev.pageX, ev.pageY) : null;
+    return hit !== -1 ? [hit] : bond ? [bond.i, bond.j] : [];
+  },
+  hover(atoms) { stageHover(atoms); viewer.render(); },
+  reorient(positions) {
+    positions.forEach((pos, i) => { state.mol.atoms[i].pos = pos; });
+    viewer.setView([0, 0, 0, viewer.getView()[3], 0, 0, 0, 1]);
+    viewer.center();
+    render();
+  },
+  sound: (ok) => playClick(ok ? 1320 : 180),
+});
 
 // 진입 시 우선순위: URL 해시 > localStorage > 기본 프리셋. 손상된 링크/저장값은
 // 조용히 무시하고 다음 우선순위로 넘어간다.

@@ -1,0 +1,140 @@
+// 학습 스테이지를 실제 브라우저에서 끝까지 푼다. 정답 조작은 test/solutions에서 읽으므로 월드가 늘어도 고칠 필요가 없다.
+// 사용: node scripts/verify-stages.cjs [월드ID…] [--shots 폴더]   예) node scripts/verify-stages.cjs w1 w2
+// playwright가 전역 설치된 환경에서만 실행한다(저장소 의존성이 아니며 CI에서 돌리지 않는다).
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { createServer } = require('node:http');
+const { existsSync, mkdirSync, readdirSync, readFileSync, statSync } = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright');
+
+const root = path.resolve(__dirname, '..');
+const args = process.argv.slice(2);
+const flag = args.indexOf('--shots');
+const shots = flag === -1 ? null : args.splice(flag, 2)[1];
+const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.webmanifest': 'application/json' };
+const CDN = 'https://cdn.jsdelivr.net/npm/3dmol@3.0.0/build/3Dmol-min.js';
+const load = async (file) => import(pathToFileURL(path.join(root, file)));
+
+const server = createServer((req, res) => {
+  const url = req.url.split('?')[0];
+  const file = path.join(root, url === '/' ? 'index.html' : url);
+  if (!file.startsWith(root) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404).end(); return; }
+  res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+});
+
+(async () => {
+  const { WORLDS, STAGES } = await load('src/stages/index.js');
+  const solutions = {};
+  for (const file of readdirSync(path.join(root, 'test/solutions'))) Object.assign(solutions, (await load(`test/solutions/${file}`)).default);
+  const worlds = args.length ? args : WORLDS.map((w) => w.id);
+  for (const id of worlds) assert.ok(WORLDS.some((w) => w.id === id), `없는 월드: ${id}`);
+  if (shots) mkdirSync(shots, { recursive: true });
+
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  // 브라우저는 프록시 밖이라 CDN에 닿지 못할 수 있어 curl로 한 번 받아 대신 내준다.
+  const lib = execFileSync('curl', ['-sSfL', CDN], { maxBuffer: 1e8 });
+  const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+  try {
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })).newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+    await page.route(CDN, (route) => route.fulfill({ body: lib, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
+    // 모듈 안의 viewer/state는 전역이 아니므로 검증용으로만 노출한다.
+    await page.route('**/src/app.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `${readFileSync(path.join(root, 'src/app.js'), 'utf8')}\nwindow.__probe = { state, viewer };` }));
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.waitForFunction(() => window.__probe && localStorage.getItem('molcraft:last'));
+    const before = await page.evaluate(() => localStorage.getItem('molcraft:last'));
+
+    const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) }); };
+    const card = () => page.textContent('#stage-result');
+    const click = async (atom) => {
+      const [x, y] = await page.evaluate((i) => {
+        const { viewer, state } = window.__probe;
+        const at = () => state.mol.atoms.map(({ pos: [px, py, pz] }) => viewer.modelToScreen({ x: px, y: py, z: pz }));
+        // 다른 원자에 가려져 있으면 학습자처럼 분자를 돌려 드러낸 뒤 누른다.
+        const hidden = () => at().some((s, k) => k !== i && Math.hypot(s.x - at()[i].x, s.y - at()[i].y) < 30);
+        for (let turn = 0; turn < 24 && hidden(); turn++) { viewer.rotate(20, turn % 2 ? 'x' : 'y'); viewer.render(); }
+        return [at()[i].x - scrollX, at()[i].y - scrollY];
+      }, atom);
+      await page.mouse.move(x - 3, y);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.up();
+    };
+    const pickInList = (atom) => page.evaluate((i) => document.querySelector(`#stage-atoms [data-atom="${i}"]`).click(), atom);
+    const slide = (id, value) => page.evaluate(([target, v]) => {
+      const input = document.getElementById(target);
+      input.value = v;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, [id, value]);
+
+    for (const id of worlds) {
+      const t0 = Date.now();
+      const world = WORLDS.find((w) => w.id === id);
+      // 앞 월드를 모두 깬 상태에서 시작해 이 월드만 따로 돌릴 수 있게 한다.
+      const cleared = STAGES.slice(0, STAGES.findIndex((s) => s.world.id === id)).map((s) => [s.id, 1]);
+      await page.evaluate((stages) => localStorage.setItem('molcraft:progress', JSON.stringify({ v: 1, stages })), Object.fromEntries(cleared));
+      await page.click('#stage-open');
+      await shot(`${id}-map`);
+      let submittedEmpty = false;
+
+      for (const [index, stage] of world.stages.entries()) {
+        await page.click(`${index ? '#stage-body [data-go' : '[data-stage'}="${stage.id}"]`);
+        let clicked = false; // 스테이지의 첫 원자 조작은 진짜 마우스로, 나머지는 목록 버튼으로 한다.
+        const press = async (atom) => { if (clicked) await pickInList(atom); else await click(atom); };
+        const perform = async (ops) => {
+          for (const [tool, ...rest] of ops) {
+            if (tool === 'torsion') await slide('stage-torsion', rest[0]);
+            else if (tool === 'mirror') for (const angle of rest) await slide('stage-mirror', angle);
+            else {
+              if (tool !== 'pick') await page.click(`#stage-body [data-tool="${tool}"]`);
+              for (const atom of rest) await press(atom);
+              clicked = true;
+            }
+          }
+        };
+        for (const [k, step] of stage.steps.entries()) {
+          const at = `${stage.id}/${k}`;
+          await shot(`${stage.id}-${k}-${step.kind}`);
+          if (step.kind === 'quiz') await page.click(`[data-option="${step.options.findIndex((o) => o.ok)}"]`);
+          if (step.kind === 'do') {
+            if (!submittedEmpty) {
+              submittedEmpty = true;
+              await page.click('#stage-next');
+              assert.ok(await page.isVisible('#stage-result.retry'), `${at}: 빈 제출은 실패 카드를 띄워야 한다`);
+              assert.equal(await page.textContent('#stage-next'), '고쳐 보기', at);
+              await shot(`${stage.id}-${k}-fail`);
+              await page.click('#stage-next');
+            }
+            const runs = step.type === 'collect' ? solutions[at] : [solutions[at]];
+            for (const [n, ops] of runs.entries()) {
+              await perform(ops);
+              await page.click('#stage-next');
+              if (n < runs.length - 1) assert.match(await card(), /새로 찾았습니다/, `${at} ${n + 1}번째 분자`);
+              if (n < runs.length - 1) await shot(`${stage.id}-${k}-found${n + 1}`);
+            }
+            assert.ok((await card()).includes(step.feedback), `${at}: 목표에 도달하지 못했다 — ${await card()}`);
+            await shot(`${stage.id}-${k}-ok`);
+          }
+          assert.equal(await page.isDisabled('#stage-next'), false, at);
+          await page.click('#stage-next');
+        }
+        assert.match(await page.textContent('.stage-clear'), index ? /★★★/ : /★★☆/, stage.id);
+        if (stage.boss) assert.match(await page.textContent('.stage-clear'), /월드 정복/);
+        await shot(`${stage.id}-clear`);
+      }
+      await page.click('#stage-leave');
+      await page.click('#stage-map-close');
+      await page.waitForTimeout(600); // 자동 저장(400 ms)이 끝난 뒤에 비교한다.
+      assert.equal(await page.evaluate(() => localStorage.getItem('molcraft:last')), before, '자유 조립 분자가 그대로 돌아와야 한다');
+      assert.deepEqual(errors, []);
+      console.log(`${id} ${world.title}: ${world.stages.length}개 스테이지 통과 (${((Date.now() - t0) / 1000).toFixed(1)}초)`);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.isVisible('#stage-open'), false, '좁은 화면에서는 진입 버튼이 보이지 않아야 한다');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); server.close(); }
+})().catch((error) => { console.error(error); process.exitCode = 1; });

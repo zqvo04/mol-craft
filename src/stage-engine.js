@@ -178,8 +178,7 @@ const CLUES = {
   },
 };
 
-export function cluesFor(step) {
-  const mol = fromSmiles(step.goal.smiles);
+export function cluesFor(step, mol = fromSmiles(step.goal.smiles)) {
   return (step.clues ?? Object.keys(CLUES)).flatMap((key) => CLUES[key](mol));
 }
 
