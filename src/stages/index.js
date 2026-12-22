@@ -1,9 +1,15 @@
 import w1 from './w01-shape.js';
 import w2 from './w02-alkanes.js';
+import w3 from './w03-alkenes.js';
+import w4 from './w04-aromatic.js';
+import w5 from './w05-stereo.js';
 
 export const WORLDS = [
   w1,
   w2,
+  w3,
+  w4,
+  w5,
 ];
 
 export const STAGES = WORLDS.flatMap(({ id, title, source, stages }) =>

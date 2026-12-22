@@ -5,7 +5,8 @@ const APP_SHELL = [
   './src/presets.js', './src/geom.js', './src/share.js', './src/sketch2d.js', './src/catalog.js',
   './src/catalog.css', './src/learning.js', './src/menu-select.js',
   './src/stage-chem.js', './src/stage-engine.js', './src/stage-map.js', './src/stage-ui.js', './src/stage-view.js', './src/stages.css',
-  './src/stages/index.js', './src/stages/w01-shape.js', './src/stages/w02-alkanes.js'
+  './src/stages/index.js', './src/stages/w01-shape.js', './src/stages/w02-alkanes.js',
+  './src/stages/w03-alkenes.js', './src/stages/w04-aromatic.js', './src/stages/w05-stereo.js'
 ];
 const VIEWER_LIB = 'https://cdn.jsdelivr.net/npm/3dmol@3.0.0/build/3Dmol-min.js';
 
