@@ -17,7 +17,7 @@ export default {
     {
       id: '2-2', title: '다섯 탄소의 세 얼굴', goal: '가지가 끓는점을 바꾸는 까닭을 이해한다',
       steps: [
-        { kind: 'read', title: '맞닿는 넓이', body: '알케인 분자는 분산력이라는 약한 힘으로 서로 붙습니다. 이 힘은 분자끼리 맞닿는 넓이가 넓을수록 커집니다. 그래서 같은 수의 탄소라도 뼈대의 모양에 따라 끓는점이 달라집니다.', grade: 'rule' },
+        { kind: 'read', title: '맞닿는 넓이', body: '알케인 분자는 분산력이라는 약한 힘으로 서로 붙습니다. 이 힘은 분자끼리 맞닿는 넓이가 넓을수록 커집니다. 그래서 같은 수의 탄소라도 뼈대의 모양에 따라 끓는점이 달라집니다.', grade: 'model' },
         { kind: 'do', type: 'collect', text: '프로페인에 탄소를 붙여 C₅H₁₂ 세 가지를 모두 만드세요.', start: { smiles: 'CCC' }, tools: ['C', 'erase'], goal: { check: 'collect', items: [{ smiles: 'CCCCC', name: '펜테인' }, { smiles: 'CCC(C)C', name: '아이소펜테인' }, { smiles: 'CC(C)(C)C', name: '네오펜테인' }] }, readout: 'formula', hint: '가운데 탄소에 새 탄소를 0개, 1개, 2개 붙이는 경우로 나눠 보세요.', feedback: '끓는점은 펜테인 약 36 °C, 아이소펜테인 약 28 °C, 네오펜테인 약 9.5 °C입니다. 가지가 늘수록 분자가 공처럼 둥글어집니다. 맞닿는 넓이가 줄어 더 쉽게 떨어집니다.', grade: 'fact' },
         { kind: 'quiz', q: '탄소가 한 줄로 이어진 헥세인과 가지가 둘인 2,2-다이메틸뷰테인은 모두 C₆H₁₄입니다. 끓는점이 더 높은 쪽은?', options: [
           { t: '헥세인', ok: true, why: '긴 사슬끼리는 나란히 넓게 맞닿을 수 있어 분산력이 더 큽니다.' },
@@ -30,8 +30,8 @@ export default {
       id: '2-3', title: '엇갈림과 가려짐', goal: '단일결합을 돌려 에너지 언덕과 골짜기를 찾는다',
       steps: [
         { kind: 'read', title: '돌아가는 단일결합', body: 'C–C 단일결합은 축을 따라 돌아갑니다. 앞뒤 수소가 겹쳐 보이면 가려진형, 서로 사이에 놓이면 엇갈린형입니다. 이면각은 앞쪽 C–H와 뒤쪽 C–H가 벌어진 각도이며, 0°면 완전히 겹칩니다.', grade: 'rule' },
-        { kind: 'do', type: 'torsion', text: '에테인을 돌려 앞뒤 수소가 완전히 겹치는 가려진형에 멈추세요.', start: { preset: 'ethane' }, torsion: { atoms: [2, 0, 1, 5], curve: 'ethane' }, goal: { check: 'dihedral', atoms: [2, 0, 1, 5], target: 0, tol: 7 }, hint: '이면각을 0° 근처로 옮기세요. C–C 축을 따라 바라보면 겹침이 잘 보입니다.', feedback: '여기가 에너지 언덕의 꼭대기입니다. 가려진형은 엇갈린형보다 약 2.9 kcal/mol 높으며, 이 차이를 비틀림 스트레인이라고 합니다.', grade: 'fact' },
-        { kind: 'do', type: 'torsion', text: '이제 골짜기로 내려가세요. 수소가 서로 사이에 놓이는 60° 또는 −60°입니다.', torsion: { atoms: [2, 0, 1, 5], curve: 'ethane' }, goal: { check: 'dihedral', atoms: [2, 0, 1, 5], target: 60, tol: 7, mirror: true }, hint: '이면각을 60°나 −60° 근처로 옮기세요.', feedback: '엇갈린형이 가장 안정합니다. 겹친 결합 전자쌍의 반발이 줄고, 엇갈린 배치에서 전자가 옆 결합 쪽으로 퍼지며 안정해지는 효과도 함께 꼽힙니다.', grade: 'model' },
+        { kind: 'do', type: 'torsion', text: '에테인을 돌려 앞뒤 수소가 완전히 겹치는 가려진형에 멈추세요.', start: { preset: 'ethane' }, torsion: { atoms: [2, 0, 1, 5], curve: 'ethane' }, goal: { check: 'dihedral', atoms: [2, 0, 1, 5], target: 0, tol: 7, period: 120 }, hint: '이면각을 0°나 ±120° 근처로 옮기세요. C–C 축을 따라 바라보면 겹침이 잘 보입니다.', feedback: '여기가 에너지 언덕의 꼭대기입니다. 가려진형은 엇갈린형보다 약 2.9 kcal/mol 높으며, 이 차이를 비틀림 스트레인이라고 합니다.', grade: 'fact' },
+        { kind: 'do', type: 'torsion', text: '이제 골짜기로 내려가세요. 앞뒤 수소가 서로 사이에 놓이는 엇갈린형에 멈추세요.', torsion: { atoms: [2, 0, 1, 5], curve: 'ethane' }, goal: { check: 'dihedral', atoms: [2, 0, 1, 5], target: 60, tol: 7, period: 120 }, hint: '이면각을 ±60°나 180° 근처로 옮기세요.', feedback: '엇갈린형이 가장 안정합니다. 겹친 결합 전자쌍의 반발이 줄고, 엇갈린 배치에서 전자가 옆 결합 쪽으로 퍼지며 안정해지는 효과도 함께 꼽힙니다.', grade: 'model' },
         { kind: 'quiz', q: '실온에서 엇갈린형 에테인만 병에 따로 담아 둘 수 있을까요?', options: [
           { t: '없다. 언덕이 낮아 순식간에 서로 바뀐다', ok: true, why: '이렇게 단일결합 회전으로 오가는 모양을 배좌라고 합니다.' },
           { t: '있다. 더 안정하니 그대로 머문다', why: '엇갈린형이 더 많을 뿐 계속 돌아갑니다. 언덕의 높이를 떠올려 보세요.' },
@@ -44,7 +44,7 @@ export default {
         { kind: 'read', title: '더 큰 이웃이 생기면', body: '뷰테인의 가운데 결합을 돌리면 양 끝 CH₃의 거리가 달라집니다. 두 CH₃가 60° 근처로 비스듬하면 gauche, 정반대인 180°면 anti라고 합니다. CH₃는 수소보다 커서 가까워지면 서로 부딪힙니다.', grade: 'rule' },
         { kind: 'do', type: 'torsion', text: '두 CH₃가 정면으로 겹치는 가장 높은 언덕을 찾으세요.', start: { preset: 'butane' }, torsion: { atoms: [0, 1, 2, 3], curve: 'butane' }, goal: { check: 'dihedral', atoms: [0, 1, 2, 3], target: 0, tol: 7 }, hint: '이면각을 0° 근처로 옮기세요.', feedback: '결합이 가려진 데다 두 CH₃까지 부딪혀 가장 불안정합니다. 화면의 곡선은 근사 모형이라 언덕 높이가 실제보다 크게 나옵니다. 높고 낮은 순서를 보세요.', grade: 'model' },
         { kind: 'do', type: 'torsion', text: '언덕 옆 얕은 골짜기인 gauche에 멈추세요.', torsion: { atoms: [0, 1, 2, 3], curve: 'butane' }, goal: { check: 'dihedral', atoms: [0, 1, 2, 3], target: 65, tol: 12, mirror: true }, hint: '이면각 65° 또는 −65° 부근입니다.', feedback: '결합은 엇갈려 편해졌지만 두 CH₃가 아직 가깝습니다. 그래서 60°보다 조금 더 벌어진 65° 부근에 머뭅니다.', grade: 'fact' },
-        { kind: 'do', type: 'torsion', text: '마지막으로 가장 깊은 골짜기인 anti로 가세요.', torsion: { atoms: [0, 1, 2, 3], curve: 'butane' }, goal: { check: 'dihedral', atoms: [0, 1, 2, 3], target: 180, tol: 7 }, hint: '두 CH₃가 정반대에 놓이는 180°입니다.', feedback: '두 CH₃가 가장 멀어 제일 안정합니다. gauche는 anti보다 약 0.9 kcal/mol 높습니다. 둘 다 엇갈린형이므로 이 차이는 CH₃끼리의 부딪힘에서 옵니다.', grade: 'fact' },
+        { kind: 'do', type: 'torsion', text: '마지막으로 가장 깊은 골짜기인 anti로 가세요.', torsion: { atoms: [0, 1, 2, 3], curve: 'butane' }, goal: { check: 'dihedral', atoms: [0, 1, 2, 3], target: 180, tol: 7 }, hint: '두 CH₃가 정반대에 놓이는 180°입니다.', feedback: '두 CH₃가 가장 멀어 제일 안정합니다. 실제로 gauche는 anti보다 약 0.9 kcal/mol 높고, 화면의 근사 곡선은 이 차이도 크게 그립니다. 둘 다 엇갈린형이므로 차이는 CH₃끼리의 부딪힘에서 옵니다.', grade: 'fact' },
         { kind: 'quiz', q: '양 끝의 CH₃를 훨씬 큰 원자단으로 바꾸면 anti의 비율은 어떻게 될까요?', options: [
           { t: '늘어난다', ok: true, why: 'gauche에서 더 세게 부딪히므로 멀리 떨어진 anti가 더 유리해집니다.' },
           { t: '줄어든다', why: '큰 원자단일수록 가까이 있기 힘듭니다. 어느 쪽이 더 먼 배치인지 보세요.' },

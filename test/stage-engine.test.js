@@ -44,10 +44,13 @@ test('collect: 새로 찾음·이미 찾음·대상 아님을 구분하고 다 �
   const again = run(step, butane, { found: ['뷰테인'] });
   assert.equal(again.found, undefined);
   assert.match(again.message, /이미 찾은.*뷰테인/);
+  assert.equal(again.repeat, true);
+  assert.equal(first.repeat, undefined);
   assert.deepEqual(run(step, loadStart({ smiles: 'CC(C)C' }), { found: ['뷰테인'] }),
     { ok: true, found: '아이소뷰테인', message: '잘했습니다.' });
   const other = run(step, loadStart({ smiles: 'CCC' }));
   assert.equal(other.found, undefined);
+  assert.equal(other.repeat, undefined);
   assert.match(other.message, /C₃H₈.*C₄H₁₀/);
 });
 
@@ -83,6 +86,19 @@ test('dihedral: 지금 각도와 돌릴 방향을 알려 준다', () => {
   assert.match(at(-150, { target: 180, tol: 7 }).message, /30°.*줄여/);
 });
 
+test('dihedral: period가 있으면 대칭으로 같은 각도를 모두 받고 가장 가까운 쪽을 안내한다', () => {
+  const mol = loadStart({ preset: 'ethane' });
+  const at = (deg, target) => {
+    setDihedral(mol, [2, 0, 1, 5], deg);
+    return run({ goal: { check: 'dihedral', atoms: [2, 0, 1, 5], target, tol: 7, period: 120 } }, mol);
+  };
+  for (const deg of [0, 120, -120]) { assert.equal(at(deg, 0).ok, true, `${deg}`); assert.equal(at(deg, 60).ok, false, `${deg}`); }
+  for (const deg of [60, -60, 180, -180]) { assert.equal(at(deg, 60).ok, true, `${deg}`); assert.equal(at(deg, 0).ok, false, `${deg}`); }
+  assert.match(at(100, 0).message, /20°.*늘려.* 120°/);
+  assert.match(at(-100, 0).message, /20°.*줄여.* −120°/);
+  assert.match(at(160, 60).message, /20°.*늘려.* 180°/);
+});
+
 test('overlap·sweep: 겹친 수와 아직 안 가 본 각도를 알려 준다', () => {
   const mol = loadStart({ smiles: 'FC(Cl)Br' });
   const overlap = { goal: { check: 'overlap', min: 5 } };
@@ -111,6 +127,12 @@ test('pickRing·ringSubstituent: axial과 equatorial을 구분해 안내한다',
   assert.match(on(['C', axial]).message, /axial 자리/);
   assert.match(on(['O', equatorial]).message, /산소/);
   assert.match(on(['C', equatorial], ['C', axial]).message, /하나만/);
+  const opened = loadStart({ preset: 'cyclohexane_chair' });
+  applyOp(opened, 'erase', 0);
+  for (const result of [run(step, opened), run(pick, opened, { selection: [0] })]) {
+    assert.equal(result.ok, false);
+    assert.match(result.message, /고리가 끊어졌습니다.*되돌리기.*처음부터/);
+  }
 });
 
 test('단서는 분자식·IR·NMR을 주되 작용기 이름은 드러내지 않는다', () => {
@@ -119,7 +141,9 @@ test('단서는 분자식·IR·NMR을 주되 작용기 이름은 드러내지 �
   assert.ok(clues.some((c) => c.includes('2210–2260')));
   assert.ok(clues.some((c) => /NMR/.test(c) && /3H/.test(c)));
   assert.doesNotMatch(clues.join(' '), /니트릴|나이트릴/);
-  assert.match(cluesFor({ goal: { check: 'build', smiles: 'CC(O)C' } }).join(' '), /6H 이중선/);
+  const alcohol = cluesFor({ goal: { check: 'build', smiles: 'CC(O)C' } }).join(' ');
+  assert.match(alcohol, /6H 이중선/);
+  assert.match(alcohol, /1H 넓은 단일선\(교환\)/);
 });
 
 test('결과 사실은 최대 4개이고 모형에서 잰 각도를 담는다', () => {

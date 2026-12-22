@@ -47,14 +47,26 @@ function pickProblem({ atoms }, { mol, selection }) {
     : `${picked} 찾는 ${wanted} ${goal}와 이어져 있습니다.`;
 }
 
-function dihedralProblem({ atoms, target, tol, mirror }, { mol }) {
+// 슬라이더 범위(−180°~180°) 안에서 목표와 같은 배치인 각도. gauche처럼 ±가 모두 정답이면
+// mirror: true, 에테인처럼 돌릴 때마다 되풀이되면 period(도)를 준다. 180°와 −180°는 같은 배치다.
+function equivalentAngles({ target, mirror, period = 360 }) {
+  const angles = new Set();
+  for (const start of mirror ? [target, -target] : [target]) {
+    for (let t = start - 360; t <= 360; t += period) if (Math.abs(t) <= 180) angles.add(t);
+  }
+  return [...angles];
+}
+
+const degrees = (value) => `${Math.round(value)}°`.replace('-', '−');
+
+function dihedralProblem(goal, { mol }) {
+  const { atoms, tol } = goal;
   const now = measure(mol, atoms);
-  // gauche처럼 ±가 모두 정답인 배치는 mirror: true다. 180°와 −180°는 같은 배치다.
-  const targets = mirror || Math.abs(target) === 180 ? [target, -target] : [target];
+  const targets = equivalentAngles(goal);
   if (targets.some((t) => angleGap(now, t) <= tol)) return '';
   // 슬라이더가 −180°에서 180°까지라서 한 바퀴 넘겨 재지 않고 숫자 차이로 방향을 알려 준다.
-  const delta = targets.map((t) => t - now).reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
-  return `지금 이면각은 ${Math.round(now)}°입니다. 각도를 ${Math.round(Math.abs(delta))}°쯤 ${delta > 0 ? '늘려' : '줄여'} 보세요.`;
+  const nearest = targets.reduce((a, b) => (Math.abs(b - now) < Math.abs(a - now) ? b : a));
+  return `지금 이면각은 ${degrees(now)}입니다. 각도를 ${degrees(Math.abs(nearest - now))}쯤 ${nearest > now ? '늘려' : '줄여'} ${degrees(nearest)} 근처로 맞춰 보세요.`;
 }
 
 function overlapProblem({ min }, { mol, companion }) {
@@ -73,15 +85,21 @@ const SITE = {
   equatorial: 'equatorial 자리입니다. equatorial은 고리 바깥쪽으로 비스듬히 뻗습니다',
 };
 
+const RING_OPENED = '6원 탄소 고리가 끊어졌습니다. ‘되돌리기’나 ‘처음부터’로 고리를 되살려 보세요.';
+
 function pickRingProblem({ kind }, { mol, selection }) {
   if (selection.length !== 1) return '고리에 붙은 수소를 하나만 고른 뒤 결과를 확인하세요.';
-  const site = axialEquatorialLabels(mol).find((l) => l.substituent === selection[0]);
+  const labels = axialEquatorialLabels(mol);
+  if (!labels.length) return RING_OPENED;
+  const site = labels.find((l) => l.substituent === selection[0]);
   if (!site) return '고른 원자는 고리를 이루는 탄소입니다. 그 탄소에 붙은 수소를 고르세요.';
   return site.kind === kind ? '' : `고른 자리는 ${SITE[site.kind]}. 찾는 것은 ${kind} 자리입니다.`;
 }
 
 function ringSubstituentProblem({ element, kind }, { mol }) {
-  const sites = axialEquatorialLabels(mol).filter((l) => mol.atoms[l.substituent].el !== 'H');
+  const labels = axialEquatorialLabels(mol);
+  if (!labels.length) return RING_OPENED;
+  const sites = labels.filter((l) => mol.atoms[l.substituent].el !== 'H');
   if (!sites.length) return `고리에 아직 ${josa(NAME[element], '이', '가')} 붙지 않았습니다. 고리의 수소 하나를 바꿔 보세요.`;
   if (mol.atoms.filter((a) => a.el !== 'H').length > sites[0].ring.length + 1) return `붙인 원자가 너무 많습니다. ${NAME[element]} 하나만 남기세요.`;
   const { el } = mol.atoms[sites[0].substituent];
@@ -106,7 +124,7 @@ function collect(step, { mol, found }) {
   const { items } = step.goal;
   const hit = items.find((item) => matches(mol, item));
   if (hit && found.includes(hit.name)) {
-    return { ok: false, message: `이미 찾은 분자입니다(${hit.name}). 남은 ${items.length - found.length}개를 찾아보세요.` };
+    return { ok: false, repeat: true, message: `이미 찾은 분자입니다(${hit.name}). 남은 ${items.length - found.length}개를 찾아보세요.` };
   }
   if (hit) {
     const count = found.length + 1;
@@ -121,7 +139,8 @@ function collect(step, { mol, found }) {
   return { ok: false, message: `분자식은 맞지만 이번에 찾는 분자가 아닙니다. ${diagnose(mol, left)}` };
 }
 
-// ok는 단계를 마쳤는지다. collect는 새 항목을 찾으면 ok가 false여도 found가 있으므로 실수로 세지 않는다.
+// ok는 단계를 마쳤는지다. collect는 새로 찾으면 found, 이미 찾은 것이면 repeat를 함께 돌려주므로
+// 실수는 !ok && !found && !repeat일 때만 센다.
 export function evaluate(step, ctx) {
   if (step.goal.check === 'collect') return collect(step, ctx);
   const problem = PROBLEM[step.goal.check](step.goal, ctx);
@@ -144,7 +163,7 @@ function targetFormula(smiles) {
   return formulaText({ atoms: [...graph.atoms, ...Array(hydrogens).fill({ el: 'H' })] });
 }
 
-const SPLITTING = { s: '단일선', d: '이중선', t: '삼중선', q: '사중선', quint: '오중선', sext: '육중선', sept: '칠중선' };
+const SPLITTING = { s: '단일선', d: '이중선', t: '삼중선', q: '사중선', quint: '오중선', sext: '육중선', sept: '칠중선', '넓은 s(교환)': '넓은 단일선(교환)' };
 
 const CLUES = {
   formula: (mol) => [`분자식 ${formulaText(mol)}`],

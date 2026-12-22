@@ -80,7 +80,7 @@ test('parseSmiles: 가지·고리·다중결합·대괄호 원자를 읽는다',
 });
 
 test('parseSmiles: 지원하지 않거나 잘못된 표기는 Error', () => {
-  for (const s of ['', 'c1ccccc1', 'C/C=C/C', '[C@H](F)Cl', 'C.C', 'C1CC', 'C(C', 'CC)', 'C=', '=C', 'CX', '[Na+]', '[CH2]', 'C11', '[NH4+', 'C(C)(C)(C)(C)C', 'C(=)C', 'C==C']) {
+  for (const s of ['', 'c1ccccc1', 'C/C=C/C', '[C@H](F)Cl', 'C.C', 'C1CC', 'C(C', 'CC)', 'C=', '=C', 'CX', '[Na+]', '[CH2]', 'C11', '[NH4+', 'C(C)(C)(C)(C)C', 'C(=)C', 'C==C', 'C()C', 'C((C))C', 'C((C)C)C', 'C=1CC#1', 'C#1CCCCCCC=1']) {
     assert.throws(() => parseSmiles(s), Error, s);
   }
 });
@@ -193,6 +193,31 @@ test('bond: 떨어진 두 원자를 이어 고리를 만든다', () => {
     const m = run(fromSmiles(start), [['bond', i, j]]);
     assert.ok(sameMolecule(m, goal), goal);
     assertSoundGeometry(m, goal);
+  }
+});
+
+test('bond: 포화 고리를 닫으면 납작하게 갇히지 않고 접힌다', () => {
+  const twist = (mol, ring) => Math.max(...ring.map((_, k) => Math.abs(
+    dihedralDeg(...[0, 1, 2, 3].map((d) => mol.atoms[ring[(k + d) % ring.length]].pos)))));
+  for (const n of [5, 6]) {
+    const mol = run(fromSmiles('C'.repeat(n)), [['bond', 0, n - 1]]);
+    const [ring] = findRings(mol);
+    assert.equal(ring.length, n);
+    assert.ok(twist(mol, ring) > 15, `${n}원 고리의 최대 이면각 ${twist(mol, ring).toFixed(1)}°`);
+    assertSoundGeometry(mol, `${n}원 고리`);
+  }
+  // 접으면서도 고리 안 두 입체중심(1번·3번)의 공간 배열은 지킨다.
+  const side = (mol, c, ligands) => {
+    const [x, y, z] = ligands.map((i) => mol.atoms[i].pos.map((v, k) => v - mol.atoms[c].pos[k]));
+    return Math.sign(x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0]) + x[2] * (y[0] * z[1] - y[1] * z[0]));
+  };
+  const sides = (mol) => [side(mol, 1, [0, 2, 3]), side(mol, 3, [1, 4, 5])];
+  for (const rs of ['R,R', 'R,S', 'S,R', 'S,S']) {
+    const mol = setStereo(fromSmiles('CC(F)C(Cl)CC'), { rs });
+    const before = sides(mol);
+    run(mol, [['bond', 0, 6]]);
+    assert.ok(twist(mol, findRings(mol)[0]) > 15, rs);
+    assert.deepEqual(sides(mol), before, rs);
   }
 });
 

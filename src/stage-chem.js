@@ -3,7 +3,7 @@ import {
   findRings, aromatize, atomCharge, chargeValenceCap,
 } from './model.js';
 import { MAX_VALENCE } from './params.js';
-import { add, cross, distance, dot, rotateAround, scale, sub, unit } from './geom.js';
+import { add, cross, dihedralDeg, distance, dot, rotateAround, scale, sub, unit } from './geom.js';
 import { implicitH, idealDirection, substituteHydrogen, syncHydrogens } from './snap.js';
 import { bondLength, minimize, typeAtom } from './uff.js';
 import { RING_TEMPLATES, insertRingTemplate } from './presets.js';
@@ -56,18 +56,22 @@ export function parseSmiles(s) {
     if (prev === null) fail('원자 없는 고리 번호');
     const open = rings.get(digit);
     if (open) {
+      if (open.order && order && open.order !== order) fail('고리 양쪽의 결합 차수가 다름');
       connect(open.atom, prev, order ?? open.order ?? 1);
       rings.delete(digit);
     } else rings.set(digit, { atom: prev, order });
     order = null;
   };
 
+  let opened = false; // 바로 앞 글자가 여는 괄호인지
   TOKEN.lastIndex = 0;
   while (TOKEN.lastIndex < s.length) {
     const at = TOKEN.lastIndex;
     const m = TOKEN.exec(s);
     if (!m) fail(`${at + 1}번째 글자`);
     const [, bracketEl, hCount, sign, el, bond, paren, digit] = m;
+    if (opened && paren) fail('빈 괄호나 겹친 괄호');
+    opened = paren === '(';
     if (bracketEl) {
       pushAtom(bracketEl, sign === '+' ? 1 : sign === '-' ? -1 : 0);
       bracketH.set(atoms.length - 1, hCount === undefined ? 0 : Number(hCount || 1));
@@ -345,6 +349,27 @@ function dropFacingHydrogen(mol, atom, partner) {
   removeAtom(mol, hydrogensOf(mol, i).reduce((a, b) => (gap(b) < gap(a) ? b : a)));
 }
 
+// 곧게 편 사슬의 양 끝을 이으면 최소화가 납작한 고리(안장점)에서 멈춘다. 포화 고리가 납작하면
+// 원자를 위아래로 조금 밀어 접힌 모양으로 내려가게 한다. 민 고리가 있으면 true.
+function puckerFlatRings(mol) {
+  const flat = findRings(mol).filter((ring) => {
+    const at = (k) => mol.atoms[ring[k % ring.length]].pos;
+    return ring.length > 3
+      && mol.bonds.every((b) => b.order === 1 || !(ring.includes(b.i) || ring.includes(b.j)))
+      && ring.every((_, k) => Math.abs(dihedralDeg(at(k), at(k + 1), at(k + 2), at(k + 3))) < 10);
+  });
+  for (const ring of flat) {
+    const [a, b, c] = ring.map((i) => mol.atoms[i].pos);
+    const normal = unit(cross(sub(b, a), sub(c, b)));
+    ring.forEach((i, k) => {
+      const lift = scale(normal, 0.4 * Math.cos((2 * Math.PI * Math.floor(ring.length / 2) * k) / ring.length));
+      // 붙어 있는 H를 두고 오면 최소화가 고리를 다시 납작하게 끌어당긴다.
+      for (const n of [i, ...hydrogensOf(mol, i)]) mol.atoms[n].pos = add(mol.atoms[n].pos, lift);
+    });
+  }
+  return flat.length > 0;
+}
+
 function eraseAtom(mol, i) {
   if (isH(mol, i)) return no('수소는 자동으로 채워집니다. 수소가 아닌 원자를 눌러 주세요.');
   if (mol.atoms.filter((a) => a.el !== 'H').length === 1) return no('마지막 남은 원자는 지울 수 없습니다.');
@@ -402,6 +427,7 @@ export function applyOp(mol, tool, i, j) {
   // 원소는 "누른 자리에 그대로" 붙어야 하므로 모양을 정돈하지 않는다.
   if (MAX_VALENCE[tool] === undefined) {
     minimize(work);
+    if (tool === 'bond' && puckerFlatRings(work)) minimize(work);
     if (!restoreCenters(work, centers)) return no('이렇게 이으면 분자 모양이 무너집니다. 다른 원자를 골라 주세요.');
   }
   mol.atoms = work.atoms;
