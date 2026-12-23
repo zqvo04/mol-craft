@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cipLabels, cluesFor, emptyProgress, evaluate, isUnlocked, loadStart, mirrorOverlay, nextStage, orientAway,
-  overlapCount, parseProgress, recordStage, resultFacts, starsFor,
+  overlapCount, parseProgress, readsFor, recordStage, resultFacts, starsFor,
 } from '../src/stage-engine.js';
 import { applyOp } from '../src/stage-chem.js';
 import { setDihedral } from '../src/model.js';
@@ -61,15 +61,24 @@ test('collect: 분자식이 같으면 남은 분자와 무엇이 다른지 말�
   assert.match(message, /분자식은 맞지만.*이중결합이 1개 부족/);
 });
 
-test('pick: 원자나 거기 붙은 수소를 받고, 틀리면 고른 원자와 찾는 원자를 견준다', () => {
+test('pick: 원자나 거기 붙은 수소를 받고, 틀리면 고른 원자가 왜 아닌지만 말한다', () => {
   const mol = loadStart({ smiles: 'CCBr' });
-  const step = { goal: { check: 'pick', atoms: [1] } };
+  const step = { goal: { check: 'pick', atoms: [1] }, wrong: [{ atoms: [0], say: '고른 곳은 Br에서 먼 탄소입니다.' }] };
   const hydrogen = mol.bonds.filter((b) => b.i === 1 || b.j === 1).map((b) => (b.i === 1 ? b.j : b.i)).find((i) => mol.atoms[i].el === 'H');
   assert.equal(run(step, mol, { selection: [1] }).ok, true);
   assert.equal(run(step, mol, { selection: [hydrogen] }).ok, true);
-  assert.match(run(step, mol, { selection: [0] }).message, /탄소 1개, 수소 3개와 이어진 탄소.*브로민 1개/);
-  assert.match(run(step, mol, { selection: [2] }).message, /탄소 1개와 이어진 브로민/);
+  for (const atom of [0, 3]) assert.equal(run(step, mol, { selection: [atom] }).message, '고른 곳은 Br에서 먼 탄소입니다.');
+  // 준비된 안내가 없어도 찾는 원자가 무엇인지는 밝히지 않는다.
+  const { message } = run(step, mol, { selection: [2] });
+  assert.match(message, /탄소 1개와 이어진 브로민/);
+  assert.doesNotMatch(message, /찾는/);
   assert.match(run(step, mol).message, /하나/);
+});
+
+test('설명 다시 보기: 앞 do 다음에 읽은 카드를 모두, 새 카드가 없으면 직전 묶음을 보여 준다', () => {
+  const steps = ['read', 'read', 'do', 'do', 'read', 'do', 'quiz'].map((kind, id) => ({ kind, id }));
+  const ids = (index) => readsFor(steps, index).map((s) => s.id);
+  assert.deepEqual([ids(2), ids(3), ids(5)], [[0, 1], [0, 1], [4]]);
 });
 
 test('dihedral: 지금 각도와 돌릴 방향을 알려 준다', () => {

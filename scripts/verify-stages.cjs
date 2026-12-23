@@ -26,6 +26,7 @@ const server = createServer((req, res) => {
 
 (async () => {
   const { WORLDS, STAGES } = await load('src/stages/index.js');
+  const { readsFor } = await load('src/stage-engine.js');
   const solutions = {};
   for (const file of readdirSync(path.join(root, 'test/solutions'))) Object.assign(solutions, (await load(`test/solutions/${file}`)).default);
   const worlds = args.length ? args : WORLDS.map((w) => w.id);
@@ -102,6 +103,7 @@ const server = createServer((req, res) => {
           await shot(`${stage.id}-${k}-${step.kind}`);
           if (step.kind === 'quiz') await page.click(`[data-option="${step.options.findIndex((o) => o.ok)}"]`);
           if (step.kind === 'do') {
+            assert.deepEqual(await page.$$eval('.stage-reread strong', (all) => all.map((x) => x.textContent)), readsFor(stage.steps, k).map((r) => r.title), `${at}: 설명 다시 보기`);
             const runs = step.type === 'collect' ? solutions[at] : [solutions[at]];
             if (!recovered && step.tools) {
               recovered = failedHere = true;

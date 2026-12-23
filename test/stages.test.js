@@ -102,7 +102,12 @@ function checkDo(step, at) {
     for (const tool of step.tools) within(TOOLS, tool, at, '도구');
   } else {
     assert.equal(step.tools, undefined, `${at}: ${step.type}에는 tools를 쓰지 않습니다`);
-    assert.equal(step.wrong, undefined, `${at}: ${step.type}에는 wrong을 쓰지 않습니다`);
+    if (step.goal.check !== 'pick') assert.equal(step.wrong, undefined, `${at}: ${step.type}에는 wrong을 쓰지 않습니다`);
+  }
+  if (step.goal.check === 'pick') {
+    // 어느 원자를 잘못 골라도 왜 아닌지 설명이 나와야 한다.
+    const heavy = parseSmiles(step.start.smiles).atoms.map((_, i) => i).filter((i) => !step.goal.atoms.includes(i));
+    assert.deepEqual((step.wrong ?? []).flatMap((w) => w.atoms).sort((a, b) => a - b), heavy, `${at}: wrong이 정답 아닌 원자를 하나씩 모두 다뤄야 합니다`);
   }
   if (step.type === 'torsion') {
     assert.deepEqual(step.torsion?.atoms, step.goal.atoms, `${at}: torsion.atoms와 goal.atoms가 같아야 합니다`);
@@ -112,7 +117,7 @@ function checkDo(step, at) {
   const { items } = step.goal;
   for (const item of items ?? []) text(item.name, at, `${item.smiles}의 name`);
   if (items) assert.equal(new Set(items.map((x) => x.name)).size, items.length, `${at}: 수집 항목의 name이 겹칩니다`);
-  const targets = [...(items ?? []), ...(step.goal.smiles ? [step.goal] : []), ...(step.wrong ?? [])];
+  const targets = [...(items ?? []), ...(step.goal.smiles ? [step.goal] : []), ...(step.goal.check === 'pick' ? [] : step.wrong ?? [])];
   for (const { smiles } of targets) assert.doesNotThrow(() => parseSmiles(smiles), `${at}: ${smiles}`);
 }
 
@@ -143,10 +148,13 @@ function playDo(step, start, at) {
   assert.ok(!idle.ok && !idle.found, `${at}: 시작 상태가 이미 정답입니다`);
   text(idle.message, at, '시작 상태로 제출했을 때의 안내');
   for (const wrong of step.wrong ?? []) {
-    text(wrong.say, at, `wrong ${wrong.smiles}의 say`);
-    const result = evaluate(step, context(loadStart(wrong)));
-    assert.ok(!result.ok && !result.found, `${at}: wrong ${wrong.smiles}은(는) 정답입니다`);
-    assert.equal(result.message, wrong.say, `${at}: wrong ${wrong.smiles} 안내가 나오지 않습니다`);
+    const what = `${at}: wrong ${wrong.smiles ?? `원자 ${wrong.atoms}`}`;
+    text(wrong.say, at, `${what}의 say`);
+    for (const ctx of wrong.atoms?.map((atom) => context(start, { selection: [atom] })) ?? [context(loadStart(wrong))]) {
+      const result = evaluate(step, ctx);
+      assert.ok(!result.ok && !result.found, `${what}은(는) 정답입니다`);
+      assert.equal(result.message, wrong.say, `${what} 안내가 나오지 않습니다`);
+    }
   }
 
   const solution = SOLUTIONS[at];

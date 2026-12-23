@@ -18,7 +18,7 @@ export default {
       id: '2-2', title: '다섯 탄소의 세 얼굴', goal: '가지가 끓는점을 바꾸는 까닭을 이해한다',
       steps: [
         { kind: 'read', title: '맞닿는 넓이', body: '알케인 분자는 분산력이라는 약한 힘으로 서로 붙습니다. 이 힘은 분자끼리 맞닿는 넓이가 넓을수록 커집니다. 그래서 같은 수의 탄소라도 뼈대의 모양에 따라 끓는점이 달라집니다.', grade: 'model' },
-        { kind: 'do', type: 'collect', text: '프로페인에 탄소를 붙여 C₅H₁₂ 세 가지를 모두 만드세요.', start: { smiles: 'CCC' }, tools: ['C', 'erase'], goal: { check: 'collect', items: [{ smiles: 'CCCCC', name: '펜테인' }, { smiles: 'CCC(C)C', name: '아이소펜테인' }, { smiles: 'CC(C)(C)C', name: '네오펜테인' }] }, readout: 'formula', hint: '가운데 탄소에 새 탄소를 0개, 1개, 2개 붙이는 경우로 나눠 보세요.', feedback: '끓는점은 펜테인 약 36 °C, 아이소펜테인 약 28 °C, 네오펜테인 약 9.5 °C입니다. 가지가 늘수록 분자가 공처럼 둥글어집니다. 맞닿는 넓이가 줄어 더 쉽게 떨어집니다.', grade: 'fact' },
+        { kind: 'do', type: 'collect', text: '프로페인에 탄소를 붙여 C₅H₁₂ 세 가지를 모두 만드세요.', start: { smiles: 'CCC' }, tools: ['C', 'erase'], goal: { check: 'collect', items: [{ smiles: 'CCCCC', name: '펜테인' }, { smiles: 'CCC(C)C', name: '아이소펜테인' }, { smiles: 'CC(C)(C)C', name: '네오펜테인' }] }, readout: 'formula', hint: '가운데 탄소에 새 탄소를 0개, 1개, 2개 붙이는 경우로 나눠 보세요.', feedback: '끓는점은 펜테인 약 36 °C, 아이소펜테인 약 28 °C, 네오펜테인 약 9.5 °C입니다. 가지가 늘수록 끓는점이 낮아집니다. 분자가 공처럼 둥글어져 맞닿는 넓이가 줄고 분산력이 약해진다고 보면 이 순서를 설명할 수 있습니다.', grade: 'fact' },
         { kind: 'quiz', q: '탄소가 한 줄로 이어진 헥세인과 가지가 둘인 2,2-다이메틸뷰테인은 모두 C₆H₁₄입니다. 끓는점이 더 높은 쪽은?', options: [
           { t: '헥세인', ok: true, why: '긴 사슬끼리는 나란히 넓게 맞닿을 수 있어 분산력이 더 큽니다.' },
           { t: '2,2-다이메틸뷰테인', why: '가지가 많으면 둥글어져 맞닿는 넓이가 줄어듭니다.' },

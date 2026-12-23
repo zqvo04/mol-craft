@@ -18,7 +18,7 @@ export default {
       id: '1-2', title: '보이지 않는 손님', goal: '비공유 전자쌍도 자리를 차지하는 것을 본다',
       steps: [
         { kind: 'read', title: '결합하지 않는 전자쌍', body: '산소와 질소에는 결합에 쓰지 않는 비공유 전자쌍이 있습니다. 산소는 결합 2개와 비공유쌍 2개, 질소는 결합 3개와 비공유쌍 1개로 모두 네 묶음입니다. 눈에는 원자만 보여도 비공유쌍이 자리를 차지해 분자 모양을 바꿉니다.', grade: 'model' },
-        { kind: 'do', type: 'build', text: '산소에 수소를 붙여 물(H₂O)을 만드세요.', start: { atom: 'O' }, tools: ['H'], goal: { check: 'build', smiles: 'O' }, readout: 'domains', relax: true, hint: '산소의 빈 자리는 두 개입니다. 수소 도구로 산소를 두 번 누르세요.', feedback: '물은 곧은 막대가 아니라 굽은 모양입니다. 비공유쌍 두 묶음이 결합을 밀어, 실제 물의 결합각은 109.5°보다 좁은 104.5°입니다.', grade: 'fact' },
+        { kind: 'do', type: 'build', text: '산소에 수소를 붙여 물(H₂O)을 만드세요.', start: { atom: 'O' }, tools: ['H'], goal: { check: 'build', smiles: 'O' }, readout: 'domains', relax: true, hint: '산소의 빈 자리는 두 개입니다. 수소 도구로 산소를 두 번 누르세요.', feedback: '물은 곧은 막대가 아니라 굽은 모양입니다. 실제 결합각은 104.5°로 정사면체의 109.5°보다 좁습니다. 비공유쌍 두 묶음이 결합을 민다고 보면 이 차이를 설명할 수 있습니다.', grade: 'fact' },
         { kind: 'do', type: 'build', text: '이번에는 질소에 수소를 채워 암모니아(NH₃)를 만드세요.', start: { atom: 'N' }, tools: ['H'], goal: { check: 'build', smiles: 'N' }, readout: 'domains', relax: true, hint: '질소는 결합을 세 개 만듭니다.', feedback: '암모니아는 수소 셋을 바닥에 둔 납작한 삼각뿔입니다. 꼭대기 쪽은 비공유쌍의 자리입니다. 실제 결합각은 약 107°로, 비공유쌍이 하나뿐이라 물보다 덜 좁아집니다.', grade: 'fact' },
         { kind: 'quiz', q: '황화 수소(H₂S)의 황에는 결합 2개와 비공유쌍 2개가 있습니다. 분자 모양은?', options: [
           { t: '굽은형', ok: true, why: '물과 같은 묶음 수입니다. 분자 모양의 이름은 원자가 놓인 자리만 보고 붙입니다.' },

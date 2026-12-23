@@ -72,8 +72,8 @@ const readCard = (s) => `<p>${s.body}</p><p>${badge(s.grade)}</p>`;
 export const BODY = {
   read: (s) => `<p class="stage-kind">설명</p>${heading(s.title)}${readCard(s)}`,
   quiz: (s) => `<p class="stage-kind">확인 문제</p>${heading(s.q)}<div class="stage-options">${s.options.map((o, i) => `<button type="button" data-option="${i}">${o.t}</button>`).join('')}</div>`,
-  do: (s, { read, angle }) => `<p class="stage-kind">미션 · ${MISSION[s.type]}</p>${heading(s.text)}
-    <details><summary>설명 다시 보기</summary><div class="stage-reread"><strong>${read.title}</strong>${readCard(read)}</div></details>
+  do: (s, { reads, angle }) => `<p class="stage-kind">미션 · ${MISSION[s.type]}</p>${heading(s.text)}
+    <details><summary>설명 다시 보기</summary>${reads.map((r) => `<div class="stage-reread"><strong>${r.title}</strong>${readCard(r)}</div>`).join('')}</details>
     ${s.clues ? `<ul class="stage-clues" aria-label="단서">${cluesFor(s).map((c) => `<li>${c}</li>`).join('')}</ul>` : ''}
     <div id="stage-work">
       ${s.tools ? `<div class="stage-chips" role="group" aria-label="도구">${s.tools.map((t) => `<button type="button" data-tool="${t}" title="${toolText(t)[1]}">${toolText(t)[0]}</button>`).join('')}</div>` : ''}

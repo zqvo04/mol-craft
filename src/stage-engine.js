@@ -32,19 +32,14 @@ function countNames(mol, atoms) {
     .map((el) => `${NAME[el]} ${els.filter((x) => x === el).length}개`).join(', ');
 }
 
+// 수소를 고르면 그 수소가 붙은 원자를 고른 것으로 본다.
+const heavyOf = (mol, i) => (mol.atoms[i].el === 'H' ? neighbors(mol, i)[0] : i);
+
 function pickProblem({ atoms }, { mol, selection }) {
   if (selection.length !== 1) return '원자를 하나만 고른 뒤 결과를 확인하세요.';
-  const [chosen] = selection;
-  const heavy = mol.atoms[chosen].el === 'H' ? neighbors(mol, chosen)[0] : chosen;
+  const heavy = heavyOf(mol, selection[0]);
   if (atoms.includes(heavy)) return '';
-  const { el } = mol.atoms[heavy];
-  const target = atoms.find((i) => mol.atoms[i].el === el) ?? atoms[0];
-  const [now, goal] = [heavy, target].map((i) => countNames(mol, neighbors(mol, i)));
-  const picked = `고른 원자는 ${now}와 이어진 ${NAME[el]}입니다.`;
-  const wanted = josa(NAME[mol.atoms[target].el], '은', '는');
-  return mol.atoms[target].el === el && now === goal
-    ? `${picked} 찾는 ${wanted} 이웃은 같지만 분자 안의 위치가 다릅니다.`
-    : `${picked} 찾는 ${wanted} ${goal}와 이어져 있습니다.`;
+  return `고른 곳은 ${countNames(mol, neighbors(mol, heavy))}와 이어진 ${NAME[mol.atoms[heavy].el]}입니다. 미션이 말하는 조건에 맞는지 다시 살펴보세요.`;
 }
 
 // 슬라이더 범위(−180°~180°) 안에서 목표와 같은 배치인 각도. gauche처럼 ±가 모두 정답이면
@@ -118,9 +113,12 @@ const PROBLEM = {
   ringSubstituent: ringSubstituentProblem,
 };
 
-const knownMistake = (step, mol) => step.wrong?.find((w) => matches(mol, w))?.say;
+// wrong의 항목은 잘못 만든 분자(smiles)이거나, 찾기 미션에서 잘못 고른 원자(atoms)다.
+const knownMistake = (step, { mol, selection }) => step.wrong?.find((w) => (w.atoms
+  ? selection.length === 1 && w.atoms.includes(heavyOf(mol, selection[0])) : matches(mol, w)))?.say;
 
-function collect(step, { mol, found }) {
+function collect(step, ctx) {
+  const { mol, found } = ctx;
   const { items } = step.goal;
   const hit = items.find((item) => matches(mol, item));
   if (hit && found.includes(hit.name)) {
@@ -131,7 +129,7 @@ function collect(step, { mol, found }) {
     const ok = count === items.length;
     return { ok, found: hit.name, message: ok ? step.feedback : `새로 찾았습니다: ${hit.name} (${count}/${items.length}). 남은 ${items.length - count}개도 찾아보세요.` };
   }
-  const known = knownMistake(step, mol);
+  const known = knownMistake(step, ctx);
   if (known) return { ok: false, message: known };
   const [now, goals] = [formulaText(mol), [...new Set(items.map((item) => targetFormula(item.smiles)))]];
   if (!goals.includes(now)) return { ok: false, message: `지금 분자식은 ${now}입니다. 찾는 분자의 분자식은 ${goals.join(' 또는 ')}입니다.` };
@@ -144,7 +142,14 @@ function collect(step, { mol, found }) {
 export function evaluate(step, ctx) {
   if (step.goal.check === 'collect') return collect(step, ctx);
   const problem = PROBLEM[step.goal.check](step.goal, ctx);
-  return problem ? { ok: false, message: knownMistake(step, ctx.mol) ?? problem } : { ok: true, message: step.feedback };
+  return problem ? { ok: false, message: knownMistake(step, ctx) ?? problem } : { ok: true, message: step.feedback };
+}
+
+// 미션에서 다시 볼 설명: 앞 미션이 끝난 뒤 읽은 카드 전부. 미션이 잇따르면 앞 미션의 설명을 그대로 쓴다.
+export function readsFor(steps, index) {
+  const last = steps.slice(0, index).findLastIndex((s) => s.kind === 'read');
+  const from = steps.slice(0, last).findLastIndex((s) => s.kind !== 'read') + 1;
+  return steps.slice(from, last + 1);
 }
 
 // ---- 단서와 결과 ---------------------------------------------------------------

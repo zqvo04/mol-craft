@@ -1,7 +1,7 @@
 import { STAGES, WORLDS } from './stages/index.js';
 import {
   cipLabels, evaluate, loadStart, mirrorOverlay, orientAway, overlapCount,
-  parseProgress, PROGRESS_KEY, recordStage, resultFacts, starsFor,
+  parseProgress, PROGRESS_KEY, readsFor, recordStage, resultFacts, starsFor,
 } from './stage-engine.js';
 import { applyOp } from './stage-chem.js';
 import { isConquered, renderMap, starText } from './stage-map.js';
@@ -70,10 +70,9 @@ export function initStages(host) {
     const { stage, index } = run;
     const s = step();
     run.angle = s.torsion ? Math.round(measure(host.mol(), s.torsion.atoms)) : 60;
-    const read = stage.steps.slice(0, index).findLast((x) => x.kind === 'read');
     $('stage-progress').value = index / stage.steps.length;
     $('stage-title').textContent = `${stage.id} ${stage.title}`;
-    $('stage-body').innerHTML = BODY[s.kind](s, { read, angle: run.angle });
+    $('stage-body').innerHTML = BODY[s.kind](s, { reads: readsFor(stage.steps, index), angle: run.angle });
     $('stage-hint').hidden = !s.hint;
     $('stage-undo').hidden = $('stage-reset').hidden = !s.tools;
     nextButton.hidden = false;
