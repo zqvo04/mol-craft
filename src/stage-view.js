@@ -1,6 +1,6 @@
 import { SOURCES } from './stage-sources.js';
 import { CURVES } from './stages/index.js';
-import { cluesFor } from './stage-engine.js';
+import { cluesFor, readoutFor } from './stage-engine.js';
 import { josa, NAME } from './stage-chem.js';
 import { electronDomains, geometryName, IDEAL_ANGLES } from './snap.js';
 import { axialEquatorialLabels, stereochemicalAssignments } from './learning.js';
@@ -89,13 +89,13 @@ export const readsHtml = (reads) => reads.map((r) => `<div class="learning-card"
 export const BODY = {
   read: (s) => `<p class="stage-kind">설명</p>${heading(s.title)}${readCard(s)}`,
   quiz: (s) => `<p class="stage-kind">확인 문제</p>${heading(s.q)}<div class="stage-options">${s.options.map((o, i) => `<button type="button" data-option="${i}">${o.t}</button>`).join('')}</div>`,
-  do: (s, angle) => `<p class="stage-kind">미션 · ${MISSION[s.type]}</p>${heading(s.text)}
+  do: (s, angle, level) => `<p class="stage-kind">미션 · ${MISSION[s.type]}</p>${heading(s.text)}
     ${s.clues ? `<ul class="stage-clues" aria-label="단서">${cluesFor(s).map((c) => `<li>${c}</li>`).join('')}</ul>` : ''}
     <div id="stage-work">
       ${s.torsion ? `${s.torsion.curve ? curveHtml(s.torsion) : ''}<label><span>이면각 <output id="stage-angle"></output></span><input id="stage-torsion" type="range" min="-180" max="180" step="5" value="${angle}"></label>` : ''}
       ${s.mirror ? `<label><span>거울상 돌리기 <output id="stage-overlap"></output></span><input id="stage-mirror" type="range" min="0" max="360" step="5" value="${angle}"></label>` : ''}
       ${s.labels ? '<button type="button" data-away>4순위를 뒤로 보내고 보기</button>' : ''}
-      ${s.readout ? '<p id="stage-readout"></p>' : ''}
+      ${readoutFor(s, level) ? '<p id="stage-readout"></p>' : ''}
       ${s.type === 'collect' ? '<p id="stage-found"></p>' : ''}
       ${s.tools || s.type === 'pick' ? '<details><summary>목록에서 고르기</summary><div id="stage-atoms" class="stage-chips"></div></details>' : ''}
     </div>

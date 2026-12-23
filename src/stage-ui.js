@@ -1,10 +1,10 @@
 import { STAGES, WORLDS } from './stages/index.js';
 import {
-  cipLabels, evaluate, loadStart, mirrorOverlay, orientAway, overlapCount,
-  parseProgress, PROGRESS_KEY, readsFor, recordStage, resultFacts, starsFor,
+  cipLabels, evaluate, hintsOf, loadStart, mirrorOverlay, orientAway, overlapCount,
+  parseProgress, PROGRESS_KEY, readoutFor, readsFor, recordStage, resultFacts, starsFor,
 } from './stage-engine.js';
 import { applyOp } from './stage-chem.js';
-import { isConquered, renderMap, starText } from './stage-map.js';
+import { isConquered, levelDots, renderMap, starText } from './stage-map.js';
 import { atomName, badge, BODY, consoleHtml, heading, hintText, isMaterial, isRing, materialName, moveDot, READOUT, readsHtml } from './stage-view.js';
 import { atomCharge, bondBetween, measure, neighbors, setDihedral } from './model.js';
 import { minimize } from './uff.js';
@@ -15,7 +15,7 @@ export function initStages(host) {
   const [map, toolbar, card, nextButton] = ['stage-map', 'stage-toolbar', 'stage-result', 'stage-next'].map($);
   const screen = ['stage-header', 'stage-toolbar', 'stage-toolhint', 'stage-player'].map($);
   // mode는 도구 막대의 상태(view·place·select), tool은 조립 재료다.
-  // { stage, index, mistakes, solved, failed, tried, mode, tool, picked, undo, origin, scene, found, visited, companion, angle, best }
+  // { stage, index, mistakes, solved, failed, tried, tries, hints, mode, tool, picked, undo, origin, scene, found, visited, companion, angle, best }
   let run = null;
 
   let unsaved = null; // 저장이 막힌 브라우저에서도 창을 닫기 전까지는 진행이 이어지게 한다.
@@ -43,6 +43,12 @@ export function initStages(host) {
       host.begin({ onRender: sync, onClick, undo, arm: (el) => { if (touchable() && step().tools?.includes(el)) arm('place', el); }, erase });
     }
     run = { stage: STAGES.find((s) => s.id === id), index: -1, mistakes: 0 };
+    const { level } = run.stage;
+    $('stage-level').hidden = !level;
+    if (level) {
+      $('stage-level').textContent = levelDots(level);
+      $('stage-level').setAttribute('aria-label', `난이도 ${level}/4`);
+    }
     advance();
   }
 
@@ -58,7 +64,7 @@ export function initStages(host) {
     run.index += 1;
     const tool = step()?.tools?.find(isMaterial);
     const mode = tool ? 'place' : step()?.tools || step()?.type === 'pick' ? 'select' : 'view';
-    Object.assign(run, { solved: false, failed: false, tried: null, picked: [], undo: [], found: [], visited: [], companion: null, best: 0, mode, tool });
+    Object.assign(run, { solved: false, failed: false, tried: null, tries: 0, hints: 0, picked: [], undo: [], found: [], visited: [], companion: null, best: 0, mode, tool });
     clearCard();
     showTab('mission');
     if (!step()) { finish(); return; }
@@ -83,7 +89,7 @@ export function initStages(host) {
     run.angle = s.torsion ? Math.round(measure(host.mol(), s.torsion.atoms)) : 60;
     $('stage-progress').value = index / stage.steps.length;
     $('stage-title').textContent = `${stage.id} ${stage.title}`;
-    $('stage-body').innerHTML = BODY[s.kind](s, run.angle);
+    $('stage-body').innerHTML = BODY[s.kind](s, run.angle, stage.level);
     $('stage-reads').innerHTML = s.kind === 'do' ? readsHtml(readsFor(stage.steps, index)) : '';
     $('stage-console').innerHTML = consoleHtml(s.tools ?? []);
     $('stage-hint').hidden = !s.hint;
@@ -111,10 +117,13 @@ export function initStages(host) {
     if (s?.kind !== 'do') return;
     const mol = host.mol();
     $('stage-work').inert = run.solved;
-    $('stage-hint').disabled = run.solved || !$('stage-hint-text').hidden;
+    const hints = hintsOf(s).length;
+    $('stage-hint').disabled = run.solved || run.hints >= hints;
+    $('stage-hint').textContent = hints > 1 ? `힌트 ${Math.min(run.hints + 1, hints)}/${hints}` : '힌트';
     $('stage-reset').disabled = run.solved;
-    if (s.readout) $('stage-readout').textContent = READOUT[s.readout](mol, run.picked);
-    if (s.type === 'collect') $('stage-found').textContent = `찾은 분자 ${run.found.length} / ${s.goal.items.length}${run.found.length ? ` — ${run.found.join(', ')}` : ''}`;
+    const readout = readoutFor(s, run.stage.level);
+    if (readout) $('stage-readout').textContent = READOUT[readout](mol, run.picked);
+    if (s.type === 'collect') $('stage-found').textContent = `찾은 분자 ${run.found.length}${run.stage.level >= 3 ? '' : ` / ${s.goal.items.length}`}${run.found.length ? ` — ${run.found.join(', ')}` : ''}`;
     if (s.torsion) {
       $('stage-angle').textContent = `${run.angle}°`.replace('-', '−');
       if (s.torsion.curve) moveDot(s.torsion.curve, run.angle);
@@ -255,14 +264,22 @@ export function initStages(host) {
 
   function check() {
     const s = step();
-    const result = evaluate(s, { mol: host.mol(), selection: run.picked, visited: run.visited, companion: run.companion, found: run.found });
-    if (result.found) run.found.push(result.found);
+    const tried = JSON.stringify([host.mol(), run.angle, s.type === 'pick' && run.picked]);
+    // 바꾸지 않고 다시 낸 것은 직전 제출과 같은 만큼만 알려 준다.
+    const tries = Math.max(0, run.tries - (tried === run.tried ? 1 : 0));
+    const result = evaluate(s, { mol: host.mol(), selection: run.picked, visited: run.visited, companion: run.companion, found: run.found, level: run.stage.level, tries });
+    if (result.found) {
+      run.found.push(result.found);
+      run.tries = 0;
+    }
     run.solved = result.ok;
     run.failed = !result.ok && !result.found;
     if (run.failed && !result.repeat) {
       // 바꾸지 않고 다시 낸 것은 새 실수가 아니다.
-      const tried = JSON.stringify([host.mol(), run.angle, s.type === 'pick' && run.picked]);
-      if (tried !== run.tried) run.mistakes += 1;
+      if (tried !== run.tried) {
+        run.mistakes += 1;
+        run.tries += 1;
+      }
       run.tried = tried;
     }
     if (s.type !== 'pick') run.picked = [];
@@ -381,8 +398,9 @@ export function initStages(host) {
   $('stage-reset').addEventListener('click', reset);
   $('stage-hint').addEventListener('click', () => {
     run.mistakes += 1;
+    run.hints += 1;
     $('stage-hint-text').hidden = false;
-    $('stage-hint-text').textContent = `힌트: ${step().hint}`;
+    $('stage-hint-text').textContent = hintsOf(step()).slice(0, run.hints).map((h) => `힌트: ${h}`).join('\n');
     $('stage-hint-text').scrollIntoView({ block: 'nearest' });
     sync();
   });

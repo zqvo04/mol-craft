@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
-import { consoleHtml, hintText } from '../src/stage-view.js';
+import { BODY, consoleHtml, hintText } from '../src/stage-view.js';
+import { levelDots } from '../src/stage-map.js';
+import { parseProgress } from '../src/stage-engine.js';
 
 const root = new URL('..', import.meta.url);
 const source = (relative) => readFile(new URL(relative, root), 'utf8');
@@ -62,4 +64,18 @@ test('오프라인 셸이 스테이지 코드와 모든 월드 파일을 포함�
   const files = ['stage-chem.js', 'stage-engine.js', 'stage-ui.js', 'stage-map.js', 'stage-view.js', 'stages.css', ...worlds.map((f) => `stages/${f}`)];
   for (const file of files) assert.ok(worker.includes(`'./src/${file}'`), file);
   assert.match(worker, /mol-craft-shell-v7/);
+});
+
+test('난이도 점은 네 칸 가운데 단계만큼 채운다', () => {
+  assert.deepEqual([1, 2, 3, 4].map(levelDots), ['●○○○', '●●○○', '●●●○', '●●●●']);
+});
+
+test('3단계부터 읽기값은 분자식만 남고 4단계에서는 자리도 없다', () => {
+  const step = { type: 'build', text: '만들기', tools: ['C'], readout: 'domains' };
+  for (const level of [undefined, 3]) assert.match(BODY.do(step, 60, level), /id="stage-readout"/);
+  assert.doesNotMatch(BODY.do(step, 60, 4), /stage-readout/);
+});
+
+test('재작성한 스테이지의 예전 별 기록은 그대로다', () => {
+  assert.deepEqual(parseProgress('{"v":1,"stages":{"3-6":3}}'), { v: 1, stages: { '3-6': 3 } });
 });

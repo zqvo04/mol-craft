@@ -89,7 +89,7 @@ function pickRingProblem({ kind }, { mol, selection }) {
   const labels = axialEquatorialLabels(mol);
   if (!labels.length) return usage(RING_OPENED);
   const site = labels.find((l) => l.substituent === selection[0]);
-  if (!site) return '고른 원자는 고리를 이루는 탄소입니다. 그 탄소에 붙은 수소를 고르세요.';
+  if (!site) return usage('고른 원자는 고리를 이루는 탄소입니다. 그 탄소에 붙은 수소를 고르세요.');
   return site.kind === kind ? '' : `고른 자리는 ${SITE[site.kind]}. 찾는 것은 ${kind} 자리입니다.`;
 }
 

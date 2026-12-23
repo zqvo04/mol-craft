@@ -24,7 +24,8 @@ const server = createServer((req, res) => {
 
 (async () => {
   const { WORLDS, STAGES } = await load('src/stages/index.js');
-  const { readsFor } = await load('src/stage-engine.js');
+  const { hintsOf, readoutFor, readsFor, starsFor } = await load('src/stage-engine.js');
+  const { levelDots, starText } = await load('src/stage-map.js');
   const solutions = {};
   for (const file of readdirSync(path.join(root, 'test/solutions'))) Object.assign(solutions, (await load(`test/solutions/${file}`)).default);
   const worlds = args.length ? args : WORLDS.map((w) => w.id);
@@ -145,8 +146,13 @@ const remove = viewer.removeShape.bind(viewer); viewer.removeShape = (s) => { __
       let recovered = false; // 월드의 첫 조립 단계에서 한 번, 실패한 뒤 되살리는 길을 확인한다.
 
       for (const [index, stage] of world.stages.entries()) {
+        const label = stage.level ? `난이도 ${stage.level}/4` : '';
+        if (!index) assert.equal((await page.getAttribute(`[data-stage="${stage.id}"]`, 'aria-label')).includes('난이도'), Boolean(stage.level), `${stage.id}: 지도의 난이도`);
         await page.click(`${index ? '#stage-body [data-go' : '[data-stage'}="${stage.id}"]`);
+        assert.equal(await page.isVisible('#stage-level'), Boolean(stage.level), `${stage.id}: 헤더의 난이도`);
+        if (stage.level) assert.deepEqual([await page.textContent('#stage-level'), await page.getAttribute('#stage-level', 'aria-label')], [levelDots(stage.level), label], stage.id);
         let failedHere = false;
+        let mistakes = 0;
         let clicked = false; // 스테이지의 첫 원자 조작은 진짜 마우스로, 나머지는 목록 버튼으로 한다.
         const press = async (atom, shift) => { if (clicked) await pickInList(atom); else await click(atom, shift); };
         const perform = async (ops) => {
@@ -167,16 +173,32 @@ const remove = viewer.removeShape.bind(viewer); viewer.removeShape = (s) => { __
           await shot(`${stage.id}-${k}-${step.kind}`);
           if (step.kind === 'quiz') await page.click(`[data-option="${step.options.findIndex((o) => o.ok)}"]`);
           if (step.kind === 'do') {
+            assert.equal(Boolean(await page.$('#stage-readout')), Boolean(readoutFor(step, stage.level)), `${at}: 읽기값`);
+            if (step.type === 'collect') assert.match(await page.textContent('#stage-found'), stage.level >= 3 ? /^찾은 분자 0$/ : /^찾은 분자 0 \/ \d+$/, at);
+            // 힌트는 누를 때마다 하나씩 보태고 하나에 실수 1회다(아래 별로 확인한다).
+            const hints = hintsOf(step);
+            if (hints.length > 1) {
+              for (const [n, hint] of hints.entries()) {
+                assert.equal(await page.textContent('#stage-hint'), `힌트 ${n + 1}/${hints.length}`, at);
+                await page.click('#stage-hint');
+                const text = await page.textContent('#stage-hint-text');
+                assert.ok(text.includes(hints[0]) && text.includes(hint), `${at}: 힌트 ${n + 1} — ${text}`);
+              }
+              assert.ok(await page.isDisabled('#stage-hint'), `${at}: 남은 힌트가 없으면 누를 수 없다`);
+              mistakes += hints.length;
+            }
             assert.deepEqual(await page.$$eval('#stage-reads .learning-card > b', (all) => all.map((x) => x.textContent)), readsFor(stage.steps, k).map((r) => r.title), `${at}: 설명 탭`);
             const runs = step.type === 'collect' ? solutions[at] : [solutions[at]];
             if (!recovered && step.tools) {
               recovered = failedHere = true;
+              mistakes += 1;
               const atoms = () => page.evaluate(() => JSON.stringify(window.__probe.state.mol));
               const origin = await atoms();
               await page.click('#stage-next');
               assert.ok(await page.isVisible('#stage-result.retry'), `${at}: 빈 제출은 실패 카드를 띄워야 한다`);
               assert.equal(await page.textContent('#stage-next'), '고쳐 보기', at);
               await shot(`${stage.id}-${k}-fail`);
+              const first = await card();
               // 같은 분자를 다시 내도 안내만 되풀이하고 실수로 세지 않는다(세면 아래 별이 하나 줄어든다).
               for (let again = 0; again < 2; again++) {
                 await page.click('#stage-next');
@@ -185,6 +207,7 @@ const remove = viewer.removeShape.bind(viewer); viewer.removeShape = (s) => { __
                 await page.keyboard.down('Enter'); // 누르고 있으면 repeat 이벤트가 이어진다.
                 await page.keyboard.up('Enter');
                 assert.equal(await page.textContent('#stage-next'), '고쳐 보기', `${at}: 누르고 있는 Enter는 한 번만 듣는다`);
+                assert.equal((await card()).replace('지난 결과', ''), first.replace('지난 결과', ''), `${at}: 같은 오답에는 더 알려 주지 않는다`);
               }
               await page.click('#stage-reset');
               assert.equal(await page.textContent('#stage-next'), '결과 확인', `${at}: 처음부터 뒤에는 다시 제출할 수 있어야 한다`);
@@ -203,7 +226,11 @@ const remove = viewer.removeShape.bind(viewer); viewer.removeShape = (s) => { __
             for (const [n, ops] of runs.entries()) {
               await perform(ops);
               await page[failedHere ? 'dblclick' : 'click']('#stage-next'); // 두 번 눌러도 결과 카드를 건너뛰지 않는다.
-              if (n < runs.length - 1) assert.match(await card(), /새로 찾았습니다/, `${at} ${n + 1}번째 분자`);
+              if (n < runs.length - 1) {
+                assert.match(await card(), /새로 찾았습니다/, `${at} ${n + 1}번째 분자`);
+                const count = stage.level >= 3 ? `${n + 1}` : `${n + 1} / ${step.goal.items.length}`;
+                assert.ok((await page.textContent('#stage-found')).startsWith(`찾은 분자 ${count} — `), `${at}: 찾은 수`);
+              }
               if (n < runs.length - 1) await shot(`${stage.id}-${k}-found${n + 1}`);
             }
             assert.ok((await card()).includes(step.feedback), `${at}: 목표에 도달하지 못했다 — ${await card()}`);
@@ -217,7 +244,7 @@ const remove = viewer.removeShape.bind(viewer); viewer.removeShape = (s) => { __
           else await page.click('#stage-next');
           if (toMission) assert.equal(await card(), '', `${at}: 두 번 눌러도 손대지 않은 분자를 제출하지 않는다`);
         }
-        assert.match(await page.textContent('.stage-clear'), failedHere ? /★★☆/ : /★★★/, stage.id);
+        assert.ok((await page.textContent('.stage-clear')).includes(starText(starsFor(mistakes))), `${stage.id}: 별 — 실수 ${mistakes}회`);
         if (stage.boss) assert.match(await page.textContent('.stage-clear'), /월드 정복/);
         await shot(`${stage.id}-clear`);
       }

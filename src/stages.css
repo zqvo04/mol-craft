@@ -27,6 +27,7 @@
 .stage-world ol { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 8px; margin: 0; padding: 8px 0 20px; list-style: none; }
 .stage-world li { display: grid; justify-items: center; align-content: start; gap: 5px; text-align: center; font-size: 13px; }
 .stage-world li small { color: var(--muted-fg); font-size: 12px; }
+#stage-level, .stage-world li .stage-level { color: var(--muted-fg); font-size: 13px; letter-spacing: 2px; }
 .stage-world li small.stars { color: color-mix(in srgb, #eab308 72%, var(--fg)); font-size: 14px; }
 #stage-map .stage-node { width: 66px; height: 66px; padding: 0; border-width: 2px; border-radius: 50%; font-size: 16px; font-weight: 650; }
 #stage-map .stage-node.boss { border-radius: 14px; border-style: double; border-width: 5px; }
@@ -77,7 +78,7 @@
 .stage-clues { margin: 10px 0; padding: 10px 12px 10px 28px; border: 1px solid var(--line); border-radius: 12px; font-size: 13.5px; line-height: 1.7; }
 #stage-readout, #stage-found { font-size: 13.5px; font-weight: 600; }
 #stage-found { word-break: keep-all; }
-.stage-hint { padding: 10px 12px; border-left: 3px solid var(--primary); background: color-mix(in srgb, var(--primary) 9%, transparent); font-size: 13.5px; }
+.stage-hint { white-space: pre-line; padding: 10px 12px; border-left: 3px solid var(--primary); background: color-mix(in srgb, var(--primary) 9%, transparent); font-size: 13.5px; }
 .stage-card { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); line-height: 1.65; }
 .stage-card.ok { border-left-color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
 .stage-card.past { background: none; border-left-color: var(--line); color: var(--muted-fg); }
@@ -96,7 +97,7 @@
 #stage-player [hidden], #stage-selection [hidden], :is(#stage-header, #stage-toolbar, #stage-toolhint, #stage-player, #stage-selection)[hidden] { display: none !important; }
 
 /* 스테이지의 네 영역은 기본 화면의 짝과 같은 칸에 겹친다. 짝은 보이지 않게만 해 두어
-   창 너비나 글꼴이 달라져도 칸의 크기가 기본 화면과 같다. */
+   창 너비 1024px부터는 칸의 크기가 기본 화면과 같다(그보다 좁으면 다를 수 있다). */
 body[data-stage="on"] > :is(#app-header, #stage-header) { grid-row: 1; }
 body[data-stage="on"] > :is(#toolbar, #stage-toolbar) { grid-row: 2; }
 body[data-stage="on"] > :is(#toolhint, #stage-toolhint) { grid-row: 3; }

@@ -316,6 +316,14 @@ test('사용법을 알려 주는 문장은 4단계에서도 그대로 보여 준
   }
 });
 
+test('고리 탄소를 고른 것은 어느 단계에서나 수소를 고르라고 알려 준다', () => {
+  const chair = loadStart({ preset: 'cyclohexane_chair' });
+  const step = { goal: { check: 'pickRing', kind: 'axial' } };
+  for (const level of [undefined, 1, 2, 3, 4]) {
+    assert.match(run(step, chair, { level, selection: [0] }).message, /그 탄소에 붙은 수소/, `level ${level}`);
+  }
+});
+
 test('ringSubstituent.smiles는 치환기 전체의 구조까지 본다', () => {
   const step = { goal: { check: 'ringSubstituent', element: 'C', kind: 'equatorial', smiles: 'CC(C)(C)C1CCCCC1' } };
   const build = (kind, methyls) => {
