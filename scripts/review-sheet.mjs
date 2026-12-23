@@ -8,7 +8,7 @@ const graded = (s) => `_${GRADE[s.grade]}_${s.source ? ` — ${s.source.map((key
 const goal = ({ goal: { check, ...rest } }) => `${check} ${JSON.stringify(rest)}`;
 const STEP = {
   read: (s) => [`**설명 · ${s.title}** ${graded(s)}`, s.body],
-  do: (s) => [`**미션** ${s.text}`, `정답 조건: \`${goal(s)}\``, `힌트: ${s.hint}`, `피드백: ${s.feedback} ${graded(s)}`, ...(s.extraClues ? [`단서: ${s.extraClues.join(' / ')}`] : [])],
+  do: (s) => [`**미션** ${s.text}`, `정답 조건: \`${goal(s)}\``, `힌트: ${[s.hint].flat().join(' → ')}`, `피드백: ${s.feedback} ${graded(s)}`, ...(s.extraClues ? [`단서: ${s.extraClues.join(' / ')}`] : [])],
   quiz: (s) => [`**문제** ${s.q}`, ...s.options.map((o) => `${o.ok ? '✔' : '✘'} ${o.t} → ${o.why}`)],
 };
 
