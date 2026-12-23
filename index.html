@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://pubchem.ncbi.nlm.nih.gov; connect-src 'self' https://erqvcpdpvrecjdfmtsue.supabase.co https://pubchem.ncbi.nlm.nih.gov; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#eef1f8">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,20 +14,8 @@
 <meta property="og:title" content="mol-craft — 무료 분자 조립·응력 분석">
 <meta property="og:description" content="고등학교 화학부터 대학 유기화학까지, 분자를 직접 조립하고 2D·3D 구조·입체화학·결합 기하를 관찰하는 무료 학습 도구.">
 <meta property="og:type" content="website">
-<script>
-  // 첫 페인트 전에 저장된 테마를 적용한다 — body 하단 스크립트까지 기다리면
-  // 시스템은 라이트인데 사용자가 다크를 저장한 경우 한 프레임 라이트로
-  // 그려졌다 다크로 바뀌는 깜빡임(FOUC)이 생긴다.
-  (() => {
-    const saved = localStorage.getItem('mol-craft-theme');
-    if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
-    // 학습 단계: 처음 온 사용자는 기초 모드(고교 화학 수준)로 시작한다.
-    let level = null;
-    try { level = localStorage.getItem('mol-craft-level'); } catch {}
-    document.documentElement.dataset.level = level === 'advanced' ? 'advanced' : 'basic';
-  })();
-</script>
-<script src="https://cdn.jsdelivr.net/npm/3dmol@3.0.0/build/3Dmol-min.js" integrity="sha384-im1q6KeE/I9CzisqKyDaaKEOraUbZkj2RCRtmq8lpMuZJTjPhLB1xXd8ZzMhxX3R" crossorigin="anonymous"></script>
+<script src="src/boot.js"></script>
+<script src="vendor/3Dmol-3.0.0.min.js"></script>
 <link rel="stylesheet" href="src/catalog.css">
 <link rel="stylesheet" href="src/stages.css">
 <style>
@@ -681,6 +670,12 @@
   .warnglow.danger { background: radial-gradient(circle, rgba(220,38,38,.60) 0%, rgba(220,38,38,.20) 45%, transparent 70%); }
   @keyframes glowpulse { 50% { opacity: .45; } }
   body[data-flat="true"] #warnlayer { display: none; }
+  #start-error {
+    position: fixed; inset: 0; z-index: 1000; margin: auto; width: min(420px, calc(100vw - 32px)); height: fit-content;
+    padding: 24px; box-sizing: border-box; border-radius: 22px; background: #ffffff; color: #1d1d1f;
+    box-shadow: 0 18px 48px rgba(30, 58, 95, .3); line-height: 1.6;
+  }
+  #start-error button { background: #0058b0; color: #ffffff; }
 </style>
 </head>
 <body>
@@ -831,29 +826,7 @@
   </div>
 </dialog>
 <div id="overlay-root" aria-live="polite"></div>
-<script>
-  // 테마 토글. 저장된 선택이 없으면 시스템 설정을 그대로 따르고(root에
-  // data-theme을 안 둠 — CSS의 prefers-color-scheme이 계속 실시간 반영),
-  // 사용자가 한 번 고르면 그 이후로는 시스템이 바뀌어도 선택이 우선한다.
-  (() => {
-    const root = document.documentElement;
-    const btn = document.getElementById('theme-toggle');
-    const systemDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
-    const resolved = () => root.dataset.theme || (systemDark() ? 'dark' : 'light');
-    const sync = () => btn.setAttribute('aria-pressed', String(resolved() === 'dark'));
-    btn.addEventListener('click', () => {
-      const next = resolved() === 'dark' ? 'light' : 'dark';
-      root.dataset.theme = next;
-      localStorage.setItem('mol-craft-theme', next);
-      sync();
-      document.dispatchEvent(new CustomEvent('mol-craft-theme-change'));
-    });
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-      if (!root.dataset.theme) { sync(); document.dispatchEvent(new CustomEvent('mol-craft-theme-change')); }
-    });
-    sync();
-  })();
-</script>
+<script src="src/theme.js"></script>
 <script type="module" src="src/app.js"></script>
 </body>
 </html>

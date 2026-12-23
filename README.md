@@ -9,7 +9,7 @@ python3 -m http.server 8000   # 또는 아무 정적 서버
 # http://localhost:8000
 ```
 
-빌드 단계도 npm 의존성도 없다. `index.html`을 그대로 서빙하면 된다.
+빌드 단계도 npm 의존성도 없다. `index.html`을 그대로 서빙하면 된다. 3D 뷰어(3Dmol.js 3.0.0, BSD-3-Clause)는 `vendor/`에 들어 있다.
 
 ## 기초 / 심화 모드
 
@@ -110,6 +110,12 @@ NODE_PATH=$(npm root -g) node scripts/verify-stages.cjs w1 w2
 node --test
 ```
 
+손상된 링크, 저장소·WebGL 차단, 파일 누락, 카탈로그 서버 중단, 오프라인에서도 앱이 동작하거나 이유를 알리는지는 실제 브라우저로 확인한다(전역 설치된 playwright 필요).
+
+```bash
+NODE_PATH=$(npm root -g) node scripts/verify-startup.cjs
+```
+
 `test/validation.test.js`가 문헌값(정사면체 109.47°, 에탄 회전장벽, 의자<보트, 부탄 anti/gauche)을
 검증한다. 회전장벽·배좌 검증은 `uff.scanDihedral`을 쓰는데, 이 함수는 화면에 노출되지 않는
 테스트 전용 물리 함수다. 이 테스트가 깨지면 물리 결과를 신뢰하지 말 것.
@@ -158,7 +164,8 @@ CI(`.github/workflows/test.yml`)는 push/PR마다 `node --test`를 돌린다.
 
 - **자동 저장:** `localStorage`(키 `molcraft:last`). 새로고침해도 마지막 구조가 복원된다.
 - **링크 공유:** URL 해시(`#s=...`)에 구조를 담는다. 서버를 거치지 않으므로 영구히 유효하다.
-  진입 시 우선순위는 URL 해시 > localStorage > 기본 프리셋이다.
+  진입 시 우선순위는 URL 해시 > localStorage > 기본 프리셋이다. 형식이 틀리거나 원자가 500개를
+  넘는 링크는 열지 않고 알린 뒤, 저장된 구조를 그대로 보여 준다.
 - **단축 링크 / 공개 갤러리 (선택):** Supabase에 익명으로 저장한다. `src/config.js`가 비어 있으면
-  이 기능만 꺼지고 나머지는 전부 동작한다. 무료 티어 프로젝트는 비활동 시 일시정지되므로
+  이 기능만 꺼지고 나머지는 전부 동작한다. 서버 주소를 바꾸면 `index.html`의 콘텐츠 보안 정책도 함께 바꾼다. 무료 티어 프로젝트는 비활동 시 일시정지되므로
   **단축 링크는 영구 보관을 보장하지 않는다.** 영구 링크가 필요하면 해시 링크(`#s=`)를 쓸 것.

@@ -19,3 +19,29 @@ test('설치형 모바일 웹의 매니페스트·오프라인 화면·서비스
   assert.match(offline, /다시 시도/);
   assert.match(html, /rel="manifest" href="manifest\.webmanifest"/);
 });
+
+test('첫 화면에 필요한 파일이 모두 사전 캐시에 있다', async () => {
+  const [html, worker] = await Promise.all([source('index.html'), source('service-worker.js')]);
+  const shell = new Set([...worker.matchAll(/'\.\/([^']+)'/g)].map((m) => m[1]));
+  const needed = new Set(['src/molecules.catalog.json']);
+  for (const [, file] of html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"/g)) needed.add(file);
+  for (const file of needed) { // 순회 중 추가한 파일도 이어서 읽는다.
+    if (!file.startsWith('src/') || !file.endsWith('.js')) continue;
+    for (const [, dep] of (await source(file)).matchAll(/\bfrom '(\.[^']+)'/g)) {
+      needed.add(new URL(dep, `http://x/${file}`).pathname.slice(1));
+    }
+  }
+  assert.deepEqual([...needed].filter((file) => !shell.has(file)), []);
+  await Promise.all([...shell].map((file) => readFile(new URL(file, root)))); // 하나라도 없으면 설치 전체가 실패한다.
+});
+
+test('콘텐츠 보안 정책이 같은 출처의 스크립트만 허용하고 인라인 스크립트가 없다', async () => {
+  const html = await source('index.html');
+  const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] ?? '';
+  assert.match(csp, /script-src 'self';/);
+  assert.match(csp, /object-src 'none'/);
+  const { SUPABASE } = await import('../src/config.js');
+  assert.ok(csp.includes(SUPABASE.url), 'config.js의 서버 주소가 connect-src에 있어야 한다');
+  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/);
+  assert.doesNotMatch(html, /\son\w+="/);
+});
