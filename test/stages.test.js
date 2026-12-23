@@ -241,7 +241,7 @@ function levelProblems(world) {
       if (step.kind !== 'do') return;
       const at = `${stage.id}/${index}`;
       const assembly = ASSEMBLY.includes(step.type);
-      if (assembly && stage.level >= 2 && !step.formulaGiven && /C(?:[₂-₉]|H)/.test(step.text)) {
+      if (assembly && stage.level >= 2 && !step.formulaGiven && /C(?:[₁-₉]|H)/.test(step.text)) {
         problems.push(`${at}: 2단계부터는 문제에 분자식·구조식을 쓰지 않습니다(분자식이 조건이면 formulaGiven)`);
       }
       const hints = hintsOf(step).length;
@@ -282,7 +282,7 @@ test('난이도 규칙: 어긴 것을 하나씩 잡는다', () => {
   assert.ok(levelProblems(fakeWorld('21', () => [], 'w99')).some((p) => /내려가거나/.test(p)));
   assert.ok(levelProblems(fakeWorld('13', () => [], 'w99')).some((p) => /내려가거나/.test(p)));
   only(fakeWorld('111222', two), /배정/);
-  for (const formula of ['C₂H₆를 만드세요.', 'CH₃를 붙이세요.']) {
+  for (const formula of ['C₂H₆를 만드세요.', 'CH₃를 붙이세요.', 'C₁₀ 사슬을 만드세요.']) {
     only(fakeWorld('111223', (k) => (k === 3 ? [buildStep({ text: formula })] : two(k))), /분자식/);
     assert.deepEqual(levelProblems(fakeWorld('111223', (k) => (k === 3 ? [buildStep({ text: formula, formulaGiven: true })] : two(k)))), []);
   }
@@ -304,6 +304,15 @@ test('깊이 검사: 수소 자리를 가리는 목표와 모으기 항목을 �
   assert.equal(shallowSolutions(axial, loadStart({ smiles: 'C1CCCCC1' }))[0]?.ops.length, 1);
   const collect = { kind: 'do', type: 'collect', tools: ['C', 'bond'], goal: { check: 'collect', items: [{ smiles: 'CC', name: '에테인' }, { smiles: 'C=CC', name: '프로펜' }, { smiles: 'C=C', name: '에텐' }] } };
   assert.deepEqual(shallowSolutions(collect, loadStart({ smiles: 'C' })).map((s) => [s.name, s.ops.length]), [['에테인', 1], ['에텐', 2]]);
+});
+
+// 가지치기는 지우기(원자 여러 개 감소)와 고리 붙이기(6개 증가)를 건너뛰면 안 된다.
+test('깊이 검사: 지우기와 고리 붙이기로 짧게 풀리는 길을 놓치지 않는다', () => {
+  const shortest = (start, tools, smiles) => shallowSolutions(
+    { kind: 'do', type: 'transform', tools, goal: { check: 'build', smiles } }, loadStart({ smiles: start }),
+  )[0]?.ops.length;
+  assert.equal(shortest('CCCCC', ['erase', 'O'], 'CCO'), 2);
+  assert.equal(shortest('C', ['benzene'], 'CC1=CC=CC=C1'), 1);
 });
 
 test('깊이 검사: start가 없는 단계는 앞 단계의 정답에서 시작하고, 3단계 미만은 보지 않는다', () => {

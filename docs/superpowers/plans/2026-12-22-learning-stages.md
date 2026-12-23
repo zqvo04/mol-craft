@@ -30,7 +30,7 @@
 export default {
   id: 'w1', title: '분자의 모양',
   stages: [{
-    id: '1-1', title: '네 개의 손', goal: '탄소가 결합 네 개를 정사면체로 펼치는 것을 본다', boss: false,
+    id: '1-1', title: '네 개의 손', goal: '탄소가 결합 네 개를 정사면체로 펼치는 것을 본다', boss: false, level: 1,
     steps: [
       { kind: 'read', title: '탄소의 손은 네 개', body: '…', grade: 'rule' },
       { kind: 'do', type: 'build', text: '탄소에 수소 4개를 붙이세요.', start: { atom: 'C' }, tools: ['H'],
@@ -49,9 +49,12 @@ export default {
   - `build { smiles, rs?, ez? }` — `rs`/`ez`는 정렬한 배열을 쉼표로 잇고 허용안을 `|`로 나눈다: `'R'`, `'R,R|S,S'`, `'E'`.
   - `collect { items: [{ smiles, rs?, ez?, name }] }` — 모두 찾을 때까지 하나씩 제출한다.
   - `pick { atoms: [번호…] }` — 시작 SMILES의 무거운 원자 번호. 하나를 고르면 정답. 그 원자에 붙은 H를 골라도 정답이다.
-  - `dihedral { atoms, target, tol, mirror? }`, `overlap { min }`, `sweep { angles }`, `pickRing { kind }`, `ringSubstituent { element, kind }`.
+  - `dihedral { atoms, target, tol, mirror? }`, `overlap { min }`, `sweep { angles }`, `pickRing { kind }`, `ringSubstituent { element, kind, smiles? }`(`smiles`가 있으면 분자 전체의 구조도 비교한다).
 - 보조 필드: `torsion { atoms, curve?, compare? }`, `mirror { center, axis }`, `labels: true`(CIP 순위), `relax: true`, `clues: ['ir','nmr','formula']`(목표 분자의 단서를 기존 분광 함수로 계산해 보여 줌), `readout: 'domains'|'formula'|'rs'|'ez'|'bond'|'ringPick'|'ringMethyl'|'spectrum'`.
 - `extraClues: ['…']`: 계산할 수 없는 단서(화학적 이동, 카복실산의 O–H 띠)를 직접 적는다. `clues`와 함께만 쓴다.
+- `level: 1~4`(스테이지): 난이도 단계. 월드의 모든 스테이지에 두거나 하나도 두지 않는다. 없으면 단계 규칙이 적용되지 않는다.
+- `hint`: 문장 하나 또는 문장 배열. 배열은 누를 때마다 하나씩 보이고, 3단계 이상 조립 문제는 2개(방향 → 방법)다.
+- `formulaGiven: true`: 2단계 이상 조립 문제인데 분자식이 조건이라 문제에 적는 경우에 표시한다.
 - `relax: true`: 조작할 때마다 UFF로 구조를 완화한다.
 - `period`: `dihedral`에서 이 각도(도)마다 되풀이되는 배치를 모두 정답으로 받는다(에테인은 120).
 - `pick`의 `wrong`: `[{ atoms: [번호…], say }]`로 정답이 아닌 무거운 원자를 빠짐없이 다룬다.
