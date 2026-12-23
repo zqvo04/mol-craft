@@ -84,13 +84,8 @@ export default {
       id: '2-7', level: 3, title: '편한 자리 고르기', goal: '큰 원자단이 붙은 고리의 가장 안정한 의자형을 만든다', boss: true,
       steps: [
         { kind: 'read', title: '같은 쪽의 이웃', body: '의자형 고리에서 곧게 선 자리는 axial, 바깥으로 비스듬히 뻗은 자리는 equatorial입니다. 같은 쪽을 향한 axial 자리 셋은 서로 가까워, 수소보다 큰 원자단이 그중 하나에 서면 나머지 두 수소와 부딪힙니다. 이 부딪힘을 1,3-diaxial 상호작용이라고 합니다.', grade: 'rule' },
-        { kind: 'read', title: '탄소 넷짜리 덩어리', body: '탄소 하나에 CH₃ 셋이 붙은 원자단을 tert-뷰틸기라고 하며, 가운데 탄소로 다른 분자에 이어집니다. 고리가 뒤집히면 원자단은 위쪽이나 아래쪽 면을 그대로 지킨 채 axial과 equatorial 자리만 바꿉니다. 그래서 고리는 덜 부딪히는 의자형에 더 오래 머뭅니다.', grade: 'rule' },
+        { kind: 'read', title: '탄소 넷짜리 덩어리', body: '탄소 하나에 CH₃ 셋이 붙은 원자단을 tert-뷰틸기라고 하며, 가운데 탄소로 분자의 나머지 부분에 이어집니다. 고리가 뒤집히면 원자단은 위쪽이나 아래쪽 면을 그대로 지킨 채 axial과 equatorial 자리만 바꿉니다. 그래서 고리는 덜 부딪히는 의자형에 더 오래 머뭅니다.', grade: 'rule' },
         { kind: 'do', type: 'build', text: '사이클로헥세인에서 시작해, tert-뷰틸사이클로헥세인을 가장 안정한 의자형으로 만드세요.', start: { preset: 'cyclohexane_chair' }, tools: ['C', 'bond', 'erase'], goal: { check: 'ringSubstituent', element: 'C', kind: 'equatorial', smiles: 'CC(C)(C)C1CCCCC1' }, readout: 'formula', relax: true, hint: ['고리의 어느 수소를 바꾸느냐가 자리를 정합니다. 큰 덩어리가 이웃한 수소와 부딪히지 않을 자리를 먼저 고르세요.', '바깥쪽으로 비스듬히 뻗은 수소를 직접 눌러 탄소로 바꾸고, 그 탄소에 탄소 셋을 더 붙이세요.'], feedback: '큰 tert-뷰틸기가 바깥을 향해 axial 수소들과 부딪히지 않습니다. axial에 서면 약 5.4 kcal/mol의 부딪힘을 받는데, 이는 CH₃가 받는 약 1.8 kcal/mol의 세 배입니다. 그래서 이 분자는 거의 모두 이 의자형으로 있습니다.', grade: 'fact', source: ['methylcyclohexane'], wrong: [{ smiles: 'CC1CCCCC1', say: '고리에 탄소 하나만 붙은 메틸사이클로헥세인입니다. tert-뷰틸기에는 탄소가 모두 몇 개인지 세어 보세요.' }, { smiles: 'CC(C)C1CCCCC1', say: '고리에 이어진 탄소에 CH₃가 둘뿐인 아이소프로필기입니다. tert-뷰틸기의 가운데 탄소에는 수소가 남지 않습니다.' }, { smiles: 'CCC(C)C1CCCCC1', say: '탄소 수는 넷이지만 sec-뷰틸기입니다. tert-뷰틸기는 한 탄소에 CH₃ 셋이 모여 있습니다.' }, { smiles: 'CC(C)CC1CCCCC1', say: '탄소 수는 넷이지만 아이소뷰틸기입니다. 가지가 갈라지는 탄소가 고리에 바로 이어져야 합니다.' }, { smiles: 'CCCCC1CCCCC1', say: '탄소 넷이 한 줄로 이어진 뷰틸기입니다. tert-뷰틸기는 한 탄소에서 가지가 갈라집니다.' }] },
-        { kind: 'quiz', q: '고리 위쪽을 향한 axial CH₃가 있습니다. 고리가 뒤집히면?', options: [
-          { t: '아래쪽을 향한 axial이 된다', why: '고리 뒤집기에서 axial은 반드시 equatorial이 됩니다. 위아래는 바뀌지 않습니다.' },
-          { t: '위쪽을 향한 equatorial이 된다', ok: true, why: 'axial과 equatorial만 바뀌고 위아래는 그대로입니다.' },
-          { t: '아래쪽을 향한 equatorial이 된다', why: '자리의 종류는 맞았지만, 결합이 끊어지지 않으므로 고리의 위쪽 면에 그대로 있습니다.' },
-        ] },
         { kind: 'quiz', q: 'tert-뷰틸기와 CH₃가 함께 붙었는데, 둘이 동시에 equatorial일 수는 없는 고리가 있습니다. 더 안정한 의자형은?', options: [
           { t: 'tert-뷰틸기가 equatorial, CH₃가 axial인 쪽', ok: true, why: 'CH₃가 받는 부딪힘은 tert-뷰틸기의 약 3분의 1입니다. 하나가 axial에 서야 한다면 작은 쪽이 서는 것이 덜 손해입니다.' },
           { t: 'CH₃가 equatorial, tert-뷰틸기가 axial인 쪽', why: '큰 원자단이 axial에 서면 부딪힘이 훨씬 큽니다. 두 원자단이 받는 부딪힘의 크기를 견주어 보세요.' },
