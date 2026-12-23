@@ -134,6 +134,7 @@ const server = createServer((req, res) => {
               if (n < runs.length - 1) await shot(`${stage.id}-${k}-found${n + 1}`);
             }
             assert.ok((await card()).includes(step.feedback), `${at}: 목표에 도달하지 못했다 — ${await card()}`);
+            assert.ok(await page.evaluate(() => document.getElementById('stage-result').getBoundingClientRect().bottom <= document.querySelector('.stage-scroll').getBoundingClientRect().bottom + 1), `${at}: 결과 카드의 끝이 가려진다`);
             await shot(`${stage.id}-${k}-ok`);
           }
           assert.equal(await page.isDisabled('#stage-next'), false, at);

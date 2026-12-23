@@ -2129,10 +2129,11 @@ function drawStageDecor() {
 // 분자가 자라 화면 밖으로 나가면 전체가 보이게 다시 맞춘다.
 function stageFit() {
   const box = viewerEl.getBoundingClientRect();
+  const edge = 44; // 중심에서 잰 거리라 크게 확대한 원자의 반지름보다 넉넉해야 가장자리에서 잘리지 않는다.
   const outside = state.mol.atoms.some(({ pos: [x, y, z] }) => {
     const p = viewer.modelToScreen({ x, y, z });
     const [left, top] = [p.x - window.scrollX - box.left, p.y - window.scrollY - box.top];
-    return left < 24 || top < 24 || left > box.width - 24 || top > box.height - 24;
+    return left < edge || top < edge || left > box.width - edge || top > box.height - edge;
   });
   if (outside) viewer.zoomTo();
   viewer.render();

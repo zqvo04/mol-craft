@@ -214,12 +214,12 @@ export function initStages(host) {
       host.load(structuredClone(run.origin));
     }
     paint();
+    card.scrollIntoView({ block: 'nearest' }); // 찾은 분자 목록이 길어져 카드가 밀린 뒤의 자리를 보여 준다.
   }
 
   function showCard(kind, title, message, grade, facts = []) {
     card.className = `stage-card ${kind}`;
     card.innerHTML = `<strong>${title}</strong><p>${message}</p>${grade ? `<p>${badge(grade)}</p>` : ''}${facts.length ? `<ul>${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : ''}`;
-    card.scrollIntoView({ block: 'nearest' });
   }
 
   function clearCard() {
@@ -245,6 +245,7 @@ export function initStages(host) {
     showCard(option.ok ? 'ok' : 'retry', option.ok ? '맞았어요!' : '다시 생각해 볼까요?', option.why);
     host.sound(run.solved);
     sync();
+    card.scrollIntoView({ block: 'nearest' });
     if (run.solved) nextButton.focus();
     else $('stage-body').querySelector('h3').focus({ preventScroll: true });
   }
