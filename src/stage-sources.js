@@ -33,6 +33,7 @@ export const SOURCES = {
   isobutaneBp: pubchem('아이소뷰테인', 6360),
   glycineMp: pubchem('글리신', 750),
   ethyleneBarrier: ['Douglas 외, J. Chem. Phys. 23, 315 (1955)', 'https://scilit.com/publications/796fad4e903048dd554b88ec16ad3f22'],
+  peroxide: ['LibreTexts 브로민화 수소와 알켄: 과산화물 효과', 'https://chem.libretexts.org/Bookshelves/Organic_Chemistry/Supplemental_Modules_(Organic_Chemistry)/Polymers/Hydrogen_Bromide_and_Alkenes%3A_The_Peroxide_Effect'],
   tribromophenol: ['LibreTexts 페놀의 고리 반응', 'https://chem.libretexts.org/Bookshelves/Organic_Chemistry/Supplemental_Modules_(Organic_Chemistry)/Phenols/Reactivity_of_Phenols/Ring_Reactions_of_Phenol'],
   irAlcohol: ['LibreTexts IR 흡수 표', 'https://chem.libretexts.org/Bookshelves/Organic_Chemistry/Introduction_to_Organic_Spectroscopy/04%3A_Infrared_Spectroscopy/4.05_IR_Data_Table'],
 };
