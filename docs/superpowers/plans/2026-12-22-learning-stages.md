@@ -14,7 +14,7 @@
 - **데스크톱 전용.** 720px 이하에서는 진입 버튼을 보이지 않는다(기존 헤더 규칙이 이미 숨긴다). 터치 대응·모바일 배치를 만들지 않고, 기존 모바일 자유 조립 코드도 건드리지 않는다.
 - 모든 스테이지의 순서는 **설명(read) → 조립(do) → 결과 피드백**이다. 첫 단계는 반드시 `read`다. 사전 예측 문제는 없다. `quiz`는 선택이며 `do` 뒤에만 온다.
 - 결과는 학습자가 `결과 확인`을 눌렀을 때 판정한다. 맞으면 왜 맞는지, 틀리면 **무엇이 다른지**를 알려 준다. "틀렸습니다"만 말하지 않는다. 틀려도 이어서 고칠 수 있고 기회 제한은 없다.
-- UI 문구·주석은 한국어. 콘텐츠는 자체 집필한다. `.textbook-kb` 문장·도판·문제를 옮기지 않고, 노트의 "⚠ 원문 교정"을 따른다.
+- UI 문구·주석은 한국어. 콘텐츠는 자체 집필한다.
 - 설명 카드는 본문 3문장, 한국어 180자 이내(화학식 포함). 피드백은 3문장 이내.
 - 설명·피드백에는 근거 배지: `rule` 정답 규칙 · `model` 정성 모델 · `fact` 문헌값. UFF 에너지 수치를 사실로 표시하지 않는다. 확신할 수 없는 수치는 쓰지 않는다.
 - 화학 용어는 `메테인·에테인·프로페인·뷰테인·에틸렌` 표기를 쓰고, 필요하면 영문을 병기한다.
@@ -22,16 +22,13 @@
 - `prefers-reduced-motion` 존중, 키보드와 목록 버튼만으로도 풀 수 있어야 한다.
 - 스테이지는 사용자가 조립하던 분자(`molcraft:last`)를 덮어쓰지 않는다.
 - 기존 파일은 필요한 줄만 고친다. 요청받지 않은 리팩터링 금지.
-- 커밋 메시지 끝에 다음 두 줄을 넣는다. 그 외 어디에도 모델 이름을 쓰지 않는다.
-  `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`
-  `Claude-Session: https://claude.ai/code/session_017Ge456HkvUToffHPyTpNja`
 
 ## 데이터 형식 (모든 태스크 공통 계약)
 
 ```js
 // src/stages/w01-shape.js — 함수 없이 데이터만
 export default {
-  id: 'w1', title: '분자의 모양', source: '1장',
+  id: 'w1', title: '분자의 모양',
   stages: [{
     id: '1-1', title: '네 개의 손', goal: '탄소가 결합 네 개를 정사면체로 펼치는 것을 본다', boss: false,
     steps: [
@@ -54,6 +51,10 @@ export default {
   - `pick { atoms: [번호…] }` — 시작 SMILES의 무거운 원자 번호. 하나를 고르면 정답. 그 원자에 붙은 H를 골라도 정답이다.
   - `dihedral { atoms, target, tol, mirror? }`, `overlap { min }`, `sweep { angles }`, `pickRing { kind }`, `ringSubstituent { element, kind }`.
 - 보조 필드: `torsion { atoms, curve?, compare? }`, `mirror { center, axis }`, `labels: true`(CIP 순위), `relax: true`, `clues: ['ir','nmr','formula']`(목표 분자의 단서를 기존 분광 함수로 계산해 보여 줌), `readout: 'domains'|'formula'|'rs'|'ez'|'bond'|'ringPick'|'ringMethyl'|'spectrum'`.
+- `extraClues: ['…']`: 계산할 수 없는 단서(화학적 이동, 카복실산의 O–H 띠)를 직접 적는다. `clues`와 함께만 쓴다.
+- `relax: true`: 조작할 때마다 UFF로 구조를 완화한다.
+- `period`: `dihedral`에서 이 각도(도)마다 되풀이되는 배치를 모두 정답으로 받는다(에테인은 120).
+- `pick`의 `wrong`: `[{ atoms: [번호…], say }]`로 정답이 아닌 무거운 원자를 빠짐없이 다룬다.
 - SMILES는 케쿨레 표기만 쓴다(`C1=CC=CC=C1`). 소문자 방향족과 `@`, `/`, `\` 표기는 지원하지 않는다.
 
 정답 조작 기록은 배포 파일이 아니라 `test/solutions/w01.js`에 둔다. 키는 `스테이지ID/단계번호`, 값은 연산 배열이다. `collect`는 항목별 배열의 배열이다(항목마다 시작 분자에서 다시 시작).
@@ -177,10 +178,6 @@ export default { '1-1/1': [['H', 0], ['H', 0], ['H', 0], ['H', 0]] };
 | 11-8* | 카이랄 다이펩타이드 | `NCC(=O)O`→`NCC(=O)NC(C)C(=O)O` S | 종합 |
 
 합계 75개. 잠금: 월드 안에서는 순서대로 열리고, 다음 월드는 앞 월드에서 4개를 깨면 열린다. 별: 틀린 제출·틀린 퀴즈·힌트 합계 0회 → 3, 1–2회 → 2, 3회 이상 → 1.
-
-## 참고 프로토타입
-
-SDD 작업 폴더의 `reference/`(git에 없음)에 v1 시제품이 있다: `stage-engine.js`, `stage-ui.js`, `stages.css`, `stages.js`(12개 문장과 `CURVES`), 테스트, `app.diff`, `verify-stages.cjs`. 브라우저까지 검증된 코드지만 흐름(예측 우선, 자동 판정, 모바일)이 이 계획과 다르다. 쓸 수 있는 부분만 가져오고 충돌하면 이 계획이 우선한다.
 
 ---
 

@@ -34,17 +34,18 @@ python3 -m http.server 8000   # 또는 아무 정적 서버
 
 ### 스테이지 추가
 
-1. `src/stages/wNN-*.js`의 `stages`에 데이터를 적는다. 첫 단계는 `read`(설명), 그다음은 `do`(미션)이고 `quiz`는 `do` 뒤에만 온다. 목표 분자는 SMILES로 쓴다. 보스(`boss: true`)는 월드의 마지막 스테이지 하나다.
+1. `src/stages/wNN-*.js`의 `stages`에 데이터를 적는다. 첫 단계는 `read`(설명), 그다음은 `do`(미션)이고 `quiz`는 `do` 뒤에만 온다. 목표 분자는 SMILES로 쓴다. 보스(`boss: true`)는 월드의 마지막 스테이지 하나다. 원자를 고르는 찾기 미션에는 정답이 아닌 원자(수소 제외)마다 왜 아닌지 적은 `wrong: [{ atoms: [번호…], say: '…' }]`가 있어야 한다.
 2. `test/solutions/wNN.js`에 정답 조작을 `'스테이지ID/단계 번호': [[도구, 원자 번호…], …]`로 적는다. 단계 번호는 0부터 센다. 수집 미션은 분자마다 조작 목록을 하나씩 적는다.
 3. 새 월드라면 `src/stages/index.js`에 등록하고 `service-worker.js`의 `APP_SHELL`에도 넣는다.
 4. 아래 두 명령으로 확인한다.
 
 ```bash
 node --test test/stages.test.js                # 형식, 글자 수, 정답과 오답 안내
-node scripts/verify-stages.cjs w1 w2           # 실제 브라우저에서 끝까지 풀기. 월드를 생략하면 전체
+# 실제 브라우저에서 끝까지 풀기. 월드를 생략하면 전체
+NODE_PATH=$(npm root -g) node scripts/verify-stages.cjs w1 w2
 ```
 
-브라우저 검증에는 전역 설치된 playwright가 필요하다. `--shots 폴더`를 붙이면 화면을 저장한다.
+브라우저 검증에는 전역 설치된 playwright가 필요하고, `NODE_PATH`가 그 위치를 알려 준다. `--shots 폴더`를 붙이면 화면을 저장한다.
 
 ## 조작법
 
