@@ -215,7 +215,7 @@ export function initStages(host) {
       run.tried = tried;
     }
     if (s.type !== 'pick') run.picked = [];
-    if (result.ok) showCard('ok', '해냈어요!', result.message, s.grade, resultFacts(host.mol()));
+    if (result.ok) showCard('ok', '해냈어요!', result.message, s, resultFacts(host.mol()));
     else if (result.found) showCard('ok', '하나 찾았어요!', result.message);
     else if (result.repeat) showCard('retry', '이미 찾은 분자예요', result.message);
     else showCard('retry', '아직 조금 달라요. 여기를 살펴보세요', result.message);
@@ -228,9 +228,9 @@ export function initStages(host) {
     card.scrollIntoView({ block: 'nearest' }); // 찾은 분자 목록이 길어져 카드가 밀린 뒤의 자리를 보여 준다.
   }
 
-  function showCard(kind, title, message, grade, facts = []) {
+  function showCard(kind, title, message, graded, facts = []) {
     card.className = `stage-card ${kind}`;
-    card.innerHTML = `<strong>${title}</strong><p>${message}</p>${grade ? `<p>${badge(grade)}</p>` : ''}${facts.length ? `<ul>${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : ''}`;
+    card.innerHTML = `<strong>${title}</strong><p>${message}</p>${graded ? `<p>${badge(graded)}</p>` : ''}${facts.length ? `<ul>${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : ''}`;
   }
 
   function clearCard() {

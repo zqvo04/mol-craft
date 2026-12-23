@@ -34,7 +34,7 @@ python3 -m http.server 8000   # 또는 아무 정적 서버
 
 ### 스테이지 추가
 
-1. `src/stages/wNN-*.js`의 `stages`에 데이터를 적는다. 첫 단계는 `read`(설명), 그다음은 `do`(미션)이고 `quiz`는 `do` 뒤에만 온다. 목표 분자는 SMILES로 쓴다. 보스(`boss: true`)는 월드의 마지막 스테이지 하나다. 원자를 고르는 찾기 미션에는 정답이 아닌 원자(수소 제외)마다 왜 아닌지 적은 `wrong: [{ atoms: [번호…], say: '…' }]`가 있어야 한다.
+1. `src/stages/wNN-*.js`의 `stages`에 데이터를 적는다. 첫 단계는 `read`(설명), 그다음은 `do`(미션)이고 `quiz`는 `do` 뒤에만 온다. 목표 분자는 SMILES로 쓴다. 등급이 `fact`(문헌값)이면 `source`에 `src/stage-sources.js`의 출처를 적는다. 보스(`boss: true`)는 월드의 마지막 스테이지 하나다. 원자를 고르는 찾기 미션에는 정답이 아닌 원자(수소 제외)마다 왜 아닌지 적은 `wrong: [{ atoms: [번호…], say: '…' }]`가 있어야 한다.
 2. `test/solutions/wNN.js`에 정답 조작을 `'스테이지ID/단계 번호': [[도구, 원자 번호…], …]`로 적는다. 단계 번호는 0부터 센다. 수집 미션은 분자마다 조작 목록을 하나씩 적는다.
 3. 새 월드라면 `src/stages/index.js`에 등록하고 `service-worker.js`의 `APP_SHELL`에도 넣는다.
 4. 아래 두 명령으로 확인한다.
@@ -141,12 +141,9 @@ NODE_PATH=$(npm root -g) node scripts/verify-startup.cjs
 
 ## 배포
 
-GitHub Pages. **빌드 단계 없음** — 저장소 루트를 그대로 서빙한다.
+GitHub Pages. `main`에 푸시하면 `.github/workflows/test.yml`이 단위 테스트와 브라우저 검증을 돌리고, 모두 통과하면 `scripts/build-site.sh`가 고른 파일만 배포한다. 코드를 변환하는 빌드는 없다. 문서·테스트·내부 자료는 배포되지 않는다. 공개할 파일을 새로 만들면 `scripts/build-site.sh`에 추가한다.
 
-1. GitHub → Settings → Pages
-2. Source: `Deploy from a branch`
-3. Branch: `main`, 폴더 `/ (root)` → Save
-4. 1~2분 뒤 `https://<owner>.github.io/mol-craft/` 에서 열린다
+처음 한 번 GitHub → Settings → Pages → Source를 `GitHub Actions`로 바꿔야 한다.
 
 CI(`.github/workflows/test.yml`)는 push/PR마다 `node --test`를 돌린다.
 물리 검증 스위트가 빨간불이면 배포된 수치를 믿지 말 것.
@@ -166,6 +163,6 @@ CI(`.github/workflows/test.yml`)는 push/PR마다 `node --test`를 돌린다.
 - **링크 공유:** URL 해시(`#s=...`)에 구조를 담는다. 서버를 거치지 않으므로 영구히 유효하다.
   진입 시 우선순위는 URL 해시 > localStorage > 기본 프리셋이다. 형식이 틀리거나 원자가 500개를
   넘는 링크는 열지 않고 알린 뒤, 저장된 구조를 그대로 보여 준다.
-- **단축 링크 / 공개 갤러리 (선택):** Supabase에 익명으로 저장한다. `src/config.js`가 비어 있으면
+- **단축 링크 (선택):** Supabase에 익명으로 저장하고 1년 뒤 만료된다. 표는 직접 열지 않고 함수로만 읽고 쓰며, 전체 등록은 분당 20건·하루 500건까지다(넘으면 긴 링크로 대신한다). 설치 순서는 `supabase/schema.sql` 첫 줄에 있다. `src/config.js`가 비어 있으면
   이 기능만 꺼지고 나머지는 전부 동작한다. 서버 주소를 바꾸면 `index.html`의 콘텐츠 보안 정책도 함께 바꾼다. 무료 티어 프로젝트는 비활동 시 일시정지되므로
   **단축 링크는 영구 보관을 보장하지 않는다.** 영구 링크가 필요하면 해시 링크(`#s=`)를 쓸 것.

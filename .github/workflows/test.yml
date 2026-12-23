@@ -4,6 +4,9 @@ on:
     branches: ['**']
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   node-test:
     runs-on: ubuntu-latest
@@ -14,3 +17,48 @@ jobs:
           node-version: '22'
       # npm 의존성이 0개이므로 install 단계가 없다.
       - run: node --test
+
+  # 실제 브라우저로 스테이지 완주와 장애 상황을 확인한다. 장애 상황은 배포할 묶음(_site)으로 돌린다.
+  browser-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - verify-startup.cjs
+          - verify-stages.cjs w1 w2 w3
+          - verify-stages.cjs w4 w5 w6
+          - verify-stages.cjs w7 w8 w9
+          - verify-stages.cjs w10 w11
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install -g playwright@1.63.0 && playwright install --with-deps chromium
+      - run: scripts/build-site.sh
+      - run: NODE_PATH=$(npm root -g) SITE=_site node scripts/${{ matrix.check }}
+
+  # 위 검사를 모두 통과한 main만 배포한다. 저장소 설정의 Pages → Source가 'GitHub Actions'여야 한다.
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [node-test, browser-test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/build-site.sh
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

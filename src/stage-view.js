@@ -1,3 +1,4 @@
+import { SOURCES } from './stage-sources.js';
 import { CURVES } from './stages/index.js';
 import { cluesFor } from './stage-engine.js';
 import { josa, NAME } from './stage-chem.js';
@@ -67,8 +68,11 @@ export function moveDot(curve, deg) {
 }
 
 export const heading = (text) => `<h3 tabindex="-1">${text}</h3>`;
-export const badge = (grade) => `<span class="stage-grade">${GRADE[grade]}</span>`;
-const readCard = (s) => `<p>${s.body}</p><p>${badge(s.grade)}</p>`;
+export const badge = ({ grade, source = [] }) => `<span class="stage-grade">${GRADE[grade]}</span>${source.length ? ` <small class="stage-source">출처: ${source.map((key) => {
+  const [label, url] = SOURCES[key];
+  return `<a href="${url}" target="_blank" rel="noopener">${label}</a>`;
+}).join(', ')}</small>` : ''}`;
+const readCard = (s) => `<p>${s.body}</p><p>${badge(s)}</p>`;
 export const BODY = {
   read: (s) => `<p class="stage-kind">설명</p>${heading(s.title)}${readCard(s)}`,
   quiz: (s) => `<p class="stage-kind">확인 문제</p>${heading(s.q)}<div class="stage-options">${s.options.map((o, i) => `<button type="button" data-option="${i}">${o.t}</button>`).join('')}</div>`,

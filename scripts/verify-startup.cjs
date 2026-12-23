@@ -6,7 +6,8 @@ const { existsSync, readFileSync, statSync } = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..');
+const repo = path.resolve(__dirname, '..');
+const root = path.resolve(process.env.SITE ?? repo); // 배포 묶음을 검사할 때는 SITE=_site
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/json' };
 const server = createServer((req, res) => {
   const url = req.url.split('?')[0];
@@ -92,7 +93,7 @@ const html = '<img src=x onerror="window.__injected = true">';
   }
 
   const row = { payload: link([['N', 0, 0, 0]]).slice(3), title: '' };
-  await scenario('단축 링크', { external: { shared_structures: { json: [row] } } }, async ({ go, text }) => {
+  await scenario('단축 링크', { external: { 'rpc/get_shared': { json: [row] } } }, async ({ go, text }) => {
     await go('#g=abcdefghij');
     assert.match(await text('learning-overview'), /^1개 원자/);
   });
@@ -128,7 +129,7 @@ const html = '<img src=x onerror="window.__injected = true">';
   }
 
   const catalog = JSON.parse(readFileSync(path.join(root, 'src/molecules.catalog.json'), 'utf8'));
-  const sdf = readFileSync(path.join(root, 'test/fixtures/aspirin-pubchem3d.sdf'), 'utf8');
+  const sdf = readFileSync(path.join(repo, 'test/fixtures/aspirin-pubchem3d.sdf'), 'utf8');
   await scenario('카탈로그 서버가 멈춰도 동봉 카탈로그를 쓴다', { external: { 'record/SDF': { body: sdf } } }, async (app) => {
     const { page, go, text, errors } = app;
     await go();
@@ -173,6 +174,8 @@ const html = '<img src=x onerror="window.__injected = true">';
     await page.click('#stage-open');
     await page.click('[data-stage="1-1"]');
     assert.ok(await page.isVisible('#stage-player'));
+    await page.goto(`${base}about.html`);
+    assert.match(await page.textContent('h1'), /개인정보 안내/);
   });
 
   await browser.close();

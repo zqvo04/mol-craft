@@ -1,6 +1,6 @@
 // 학습 스테이지를 실제 브라우저에서 끝까지 푼다. 정답 조작은 test/solutions에서 읽으므로 월드가 늘어도 고칠 필요가 없다.
 // 사용: node scripts/verify-stages.cjs [월드ID…] [--shots 폴더]   예) node scripts/verify-stages.cjs w1 w2
-// playwright가 전역 설치된 환경에서만 실행한다(저장소 의존성이 아니며 CI에서 돌리지 않는다).
+// 전역 설치된 playwright가 필요하다(저장소 의존성이 아니다). CI는 월드를 나눠 돌린다.
 const assert = require('node:assert/strict');
 const { createServer } = require('node:http');
 const { existsSync, mkdirSync, readdirSync, readFileSync, statSync } = require('node:fs');

@@ -1,11 +1,11 @@
 const CACHE_NAME = 'mol-craft-shell-v5';
 const APP_SHELL = [
-  './', './index.html', './offline.html', './manifest.webmanifest', './icons/mol-craft-icon.svg',
+  './', './index.html', './about.html', './offline.html', './manifest.webmanifest', './icons/mol-craft-icon.svg',
   './vendor/3Dmol-3.0.0.min.js', './src/boot.js', './src/theme.js', './src/config.js', './src/molecules.catalog.json',
   './src/app.js', './src/io.js', './src/uff.js', './src/model.js', './src/snap.js', './src/params.js',
   './src/presets.js', './src/geom.js', './src/share.js', './src/sketch2d.js', './src/catalog.js',
   './src/catalog.css', './src/learning.js', './src/menu-select.js',
-  './src/stage-chem.js', './src/stage-engine.js', './src/stage-map.js', './src/stage-ui.js', './src/stage-view.js', './src/stages.css',
+  './src/stage-chem.js', './src/stage-engine.js', './src/stage-map.js', './src/stage-sources.js', './src/stage-ui.js', './src/stage-view.js', './src/stages.css',
   './src/stages/index.js', './src/stages/w01-shape.js', './src/stages/w02-alkanes.js',
   './src/stages/w03-alkenes.js', './src/stages/w04-aromatic.js', './src/stages/w05-stereo.js',
   './src/stages/w06-substitution.js', './src/stages/w07-alcohols.js', './src/stages/w08-carbonyl.js',
@@ -33,7 +33,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate') {
     const isApp = /\/(index\.html)?$/.test(url.pathname); // 다른 문서가 앱 첫 화면 자리를 차지하지 않게 한다.
     event.respondWith(fetch(event.request).then((response) => (isApp ? keep('./index.html', response) : response))
-      .catch(() => caches.match('./index.html').then((response) => response || caches.match('./offline.html'))));
+      .catch(() => caches.match(isApp ? './index.html' : event.request).then((response) => response || caches.match('./offline.html'))));
     return;
   }
   // HTML과 ES 모듈은 새 배포를 우선해 오래된 UI가 캐시에 고정되지 않게 한다.

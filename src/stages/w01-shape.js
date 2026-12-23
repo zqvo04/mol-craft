@@ -18,8 +18,8 @@ export default {
       id: '1-2', title: '보이지 않는 손님', goal: '비공유 전자쌍도 자리를 차지하는 것을 본다',
       steps: [
         { kind: 'read', title: '결합하지 않는 전자쌍', body: '산소와 질소에는 결합에 쓰지 않는 비공유 전자쌍이 있습니다. 산소는 결합 2개와 비공유쌍 2개, 질소는 결합 3개와 비공유쌍 1개로 모두 네 묶음입니다. 눈에는 원자만 보여도 비공유쌍이 자리를 차지해 분자 모양을 바꿉니다.', grade: 'model' },
-        { kind: 'do', type: 'build', text: '산소에 수소를 붙여 물(H₂O)을 만드세요.', start: { atom: 'O' }, tools: ['H'], goal: { check: 'build', smiles: 'O' }, readout: 'domains', relax: true, hint: '산소의 빈 자리는 두 개입니다. 수소 도구로 산소를 두 번 누르세요.', feedback: '물은 곧은 막대가 아니라 굽은 모양입니다. 실제 결합각은 104.5°로 정사면체의 109.5°보다 좁습니다. 비공유쌍 두 묶음이 결합을 민다고 보면 이 차이를 설명할 수 있습니다.', grade: 'fact' },
-        { kind: 'do', type: 'build', text: '이번에는 질소에 수소를 채워 암모니아(NH₃)를 만드세요.', start: { atom: 'N' }, tools: ['H'], goal: { check: 'build', smiles: 'N' }, readout: 'domains', relax: true, hint: '질소는 결합을 세 개 만듭니다.', feedback: '암모니아는 수소 셋을 바닥에 둔 납작한 삼각뿔입니다. 실제 결합각은 약 107°로 정사면체의 109.5°와 물의 104.5° 사이입니다. 꼭대기에 놓인 비공유쌍이 한 묶음뿐이라 결합을 물보다 덜 민다고 보면 이 차이를 설명할 수 있습니다.', grade: 'fact' },
+        { kind: 'do', type: 'build', text: '산소에 수소를 붙여 물(H₂O)을 만드세요.', start: { atom: 'O' }, tools: ['H'], goal: { check: 'build', smiles: 'O' }, readout: 'domains', relax: true, hint: '산소의 빈 자리는 두 개입니다. 수소 도구로 산소를 두 번 누르세요.', feedback: '물은 곧은 막대가 아니라 굽은 모양입니다. 실제 결합각은 104.5°로 정사면체의 109.5°보다 좁습니다. 비공유쌍 두 묶음이 결합을 민다고 보면 이 차이를 설명할 수 있습니다.', grade: 'fact', source: ['water'] },
+        { kind: 'do', type: 'build', text: '이번에는 질소에 수소를 채워 암모니아(NH₃)를 만드세요.', start: { atom: 'N' }, tools: ['H'], goal: { check: 'build', smiles: 'N' }, readout: 'domains', relax: true, hint: '질소는 결합을 세 개 만듭니다.', feedback: '암모니아는 수소 셋을 바닥에 둔 납작한 삼각뿔입니다. 실제 결합각은 약 107°로 정사면체의 109.5°와 물의 104.5° 사이입니다. 꼭대기에 놓인 비공유쌍이 한 묶음뿐이라 결합을 물보다 덜 민다고 보면 이 차이를 설명할 수 있습니다.', grade: 'fact', source: ['ammonia', 'water'] },
         { kind: 'quiz', q: '황화 수소(H₂S)의 황에는 결합 2개와 비공유쌍 2개가 있습니다. 분자 모양은?', options: [
           { t: '굽은형', ok: true, why: '물과 같은 묶음 수입니다. 분자 모양의 이름은 원자가 놓인 자리만 보고 붙입니다.' },
           { t: '직선형', why: '비공유쌍 두 묶음을 빠뜨렸습니다. 이들도 자리를 차지합니다.' },
@@ -31,8 +31,8 @@ export default {
       id: '1-3', title: '납작해지는 탄소', goal: '다중 결합이 각도와 길이를 바꾸는 것을 본다',
       steps: [
         { kind: 'read', title: '겹쳐 놓는 결합', body: '두 탄소는 결합을 두 겹, 세 겹으로 이을 수 있습니다. 더해지는 π 결합은 새 방향을 쓰지 않고, 이미 있는 σ 결합 옆에 겹칩니다. 그래서 탄소가 결합을 펼칠 방향이 4개에서 3개, 2개로 줄어듭니다.', grade: 'rule' },
-        { kind: 'do', type: 'transform', text: '에테인의 C–C 결합을 이중결합으로 바꿔 에틸렌(C₂H₄)을 만드세요.', start: { smiles: 'CC' }, tools: ['bond'], goal: { check: 'build', smiles: 'C=C' }, readout: 'bond', relax: true, hint: '결합 도구로 두 탄소를 차례로 누르세요. 남는 수소는 저절로 떨어집니다.', feedback: '원자 여섯 개가 한 평면에 펴졌고 결합각은 약 120°입니다. 이런 탄소를 sp² 탄소라고 합니다. C–C 길이도 1.54 Å에서 1.34 Å로 짧아집니다.', grade: 'fact', wrong: [{ smiles: 'C#C', say: '한 번 더 올려 삼중결합이 되었습니다. 이번 목표는 두 겹인 이중결합입니다.' }] },
-        { kind: 'do', type: 'transform', text: '이번에는 삼중결합까지 올려 아세틸렌(C₂H₂)을 만드세요.', start: { smiles: 'CC' }, tools: ['bond'], goal: { check: 'build', smiles: 'C#C' }, readout: 'bond', relax: true, hint: '같은 결합에 결합 도구를 두 번 쓰면 삼중결합이 됩니다.', feedback: '탄소가 펼칠 방향이 둘뿐이라 네 원자가 일직선(180°)에 놓였습니다. 이런 탄소는 sp 탄소입니다. 결합 길이는 약 1.20 Å로 셋 가운데 가장 짧습니다.', grade: 'fact', wrong: [{ smiles: 'C=C', say: '아직 이중결합입니다. 같은 결합을 한 번 더 올려 보세요.' }] },
+        { kind: 'do', type: 'transform', text: '에테인의 C–C 결합을 이중결합으로 바꿔 에틸렌(C₂H₄)을 만드세요.', start: { smiles: 'CC' }, tools: ['bond'], goal: { check: 'build', smiles: 'C=C' }, readout: 'bond', relax: true, hint: '결합 도구로 두 탄소를 차례로 누르세요. 남는 수소는 저절로 떨어집니다.', feedback: '원자 여섯 개가 한 평면에 펴졌고 결합각은 약 120°입니다. 이런 탄소를 sp² 탄소라고 합니다. C–C 길이도 1.54 Å에서 1.34 Å로 짧아집니다.', grade: 'fact', source: ['ethylene', 'benzene'], wrong: [{ smiles: 'C#C', say: '한 번 더 올려 삼중결합이 되었습니다. 이번 목표는 두 겹인 이중결합입니다.' }] },
+        { kind: 'do', type: 'transform', text: '이번에는 삼중결합까지 올려 아세틸렌(C₂H₂)을 만드세요.', start: { smiles: 'CC' }, tools: ['bond'], goal: { check: 'build', smiles: 'C#C' }, readout: 'bond', relax: true, hint: '같은 결합에 결합 도구를 두 번 쓰면 삼중결합이 됩니다.', feedback: '탄소가 펼칠 방향이 둘뿐이라 네 원자가 일직선(180°)에 놓였습니다. 이런 탄소는 sp 탄소입니다. 결합 길이는 약 1.20 Å로 셋 가운데 가장 짧습니다.', grade: 'fact', source: ['acetylene'], wrong: [{ smiles: 'C=C', say: '아직 이중결합입니다. 같은 결합을 한 번 더 올려 보세요.' }] },
         { kind: 'quiz', q: 'C–C, C=C, C≡C 가운데 두 탄소가 가장 가까운 것은?', options: [
           { t: 'C≡C', ok: true, why: '함께 가진 전자쌍이 많을수록 두 원자핵을 더 세게 끌어당깁니다.' },
           { t: 'C=C', why: '단일결합보다는 짧지만, 전자쌍을 하나 더 가진 결합이 있습니다.' },
@@ -70,7 +70,7 @@ export default {
       id: '1-6', title: '같은 재료, 다른 분자', goal: '분자식이 같은 두 구조 이성질체를 만든다', boss: true,
       steps: [
         { kind: 'read', title: '순서가 다르면 다른 물질', body: '분자식은 원자의 종류와 개수만 알려 줍니다. 같은 원자라도 이어진 순서가 다르면 서로 다른 물질이며, 이를 구조 이성질체라고 합니다. 산소를 사슬 끝에 둘 수도, 두 탄소 사이에 끼울 수도 있습니다.', grade: 'rule' },
-        { kind: 'do', type: 'collect', text: '메테인에서 출발해 분자식이 C₂H₆O인 분자 두 가지를 모두 만드세요.', start: { smiles: 'C' }, tools: ['C', 'O', 'erase'], goal: { check: 'collect', items: [{ smiles: 'CCO', name: '에탄올' }, { smiles: 'COC', name: '다이메틸 에터' }] }, readout: 'formula', hint: '원자를 붙이는 순서를 바꿔 보세요. 하나는 C–C–O, 다른 하나는 C–O–C입니다.', feedback: '두 분자는 원자의 개수가 같아도 연결 순서가 다릅니다. 끓는점은 에탄올이 약 78 °C, 다이메틸 에터가 약 −24 °C로 크게 다릅니다.', grade: 'fact' },
+        { kind: 'do', type: 'collect', text: '메테인에서 출발해 분자식이 C₂H₆O인 분자 두 가지를 모두 만드세요.', start: { smiles: 'C' }, tools: ['C', 'O', 'erase'], goal: { check: 'collect', items: [{ smiles: 'CCO', name: '에탄올' }, { smiles: 'COC', name: '다이메틸 에터' }] }, readout: 'formula', hint: '원자를 붙이는 순서를 바꿔 보세요. 하나는 C–C–O, 다른 하나는 C–O–C입니다.', feedback: '두 분자는 원자의 개수가 같아도 연결 순서가 다릅니다. 끓는점은 에탄올이 약 78 °C, 다이메틸 에터가 약 −25 °C로 크게 다릅니다.', grade: 'fact', source: ['ethanolBp', 'etherBp'] },
         { kind: 'quiz', q: '에탄올의 끓는점이 훨씬 높은 까닭은?', options: [
           { t: 'O–H가 있어 분자끼리 수소결합을 하므로', ok: true, why: '다이메틸 에터에는 O–H가 없어 자기들끼리 수소결합을 만들지 못합니다.' },
           { t: '분자량이 더 커서', why: '분자식이 같으니 분자량도 같습니다.' },

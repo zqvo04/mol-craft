@@ -176,6 +176,7 @@
   :root[data-level="basic"] [data-advanced],
   :root[data-level="basic"] .dropdown:has(> [data-advanced]) { display: none !important; }
   #level-toggle[aria-pressed="true"] { color: var(--primary); }
+  #about-link { color: var(--fg); font-size: 13px; }
   #theme-toggle {
     position: relative;
     flex-shrink: 0;
@@ -652,6 +653,8 @@
     .mobile-sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
     .mobile-sheet-heading strong { font-size: 14px; }.mobile-sheet-heading p { margin: 2px 0 0; color: var(--muted-fg); font-size: 11px; }
     .mobile-more-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    #about-link { display: none; }
+    .mobile-more-grid a { display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: var(--fg); font-size: 13px; }
     .mobile-more-grid button { min-height: 48px; border-radius: 14px; text-align: left; }
     #toast { bottom: 12px; max-width: calc(100% - 24px); font-size: 12px; }
     body[data-mobile-sheet="expanded"] #toast { bottom: min(50dvh, 390px); }
@@ -702,6 +705,7 @@
     <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M4.2 4.2l1.7 1.7M18.1 18.1l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.2 19.8l1.7-1.7M18.1 5.9l1.7-1.7"/></svg>
     <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.2A8.5 8.5 0 1 1 9.8 4a6.8 6.8 0 0 0 10.2 10.2z"/></svg>
   </button>
+  <a id="about-link" href="about.html" target="_blank" rel="noopener">정보</a>
 </header>
 <div id="toolbar">
   <button id="mobile-sheet-toggle" type="button" aria-expanded="false" aria-controls="build-console">조립 콘솔</button>
@@ -815,6 +819,7 @@
     <button data-mobile-action="analysis" type="button">상세 분석</button>
     <button data-mobile-action="share" type="button">링크 복사</button>
     <button data-mobile-action="export-mol" type="button" data-advanced>MOL 내보내기</button>
+    <a href="about.html" target="_blank" rel="noopener">정보 · 개인정보 안내</a>
   </div>
 </section>
 <dialog id="catalog-dialog" aria-labelledby="catalog-title">
