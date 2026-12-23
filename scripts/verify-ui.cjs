@@ -94,6 +94,7 @@ const readText = (scope) => {
     await page.click('.catalog-card-main');
     await settle(page);
     await readable(page, '#catalog-dialog', `${colorScheme} 카탈로그`);
+    assert.equal(await page.$$eval('.catalog-card', (all) => all.filter((el) => el.scrollHeight > el.clientHeight + 1).length), 0, '카탈로그 카드 내용이 잘리지 않아야 한다');
     await shot(page, `catalog-${colorScheme}`);
     await page.click('#catalog-close');
     await page.click('#stage-open');
