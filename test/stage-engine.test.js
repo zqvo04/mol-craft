@@ -129,6 +129,15 @@ test('pickRing·ringSubstituent: axial과 equatorial을 구분해 안내한다',
   assert.equal(run(pick, mol, { selection: [axial] }).ok, true);
   assert.match(run(pick, mol, { selection: [equatorial] }).message, /equatorial 자리입니다/);
   assert.match(run(pick, mol, { selection: [0] }).message, /고리를 이루는 탄소/);
+  // 2지선다라서 3단계부터는 찾는 자리를 말하지 않는다. 오답 두 번째(tries 1)가 문제 문장을 보여 주는 때다.
+  for (const level of [undefined, 1, 2, 3, 4]) {
+    const { message } = run(pick, mol, { selection: [equatorial], level, tries: 1 });
+    if (level === 4) assert.equal(message, '아직 조건에 맞지 않습니다.');
+    else {
+      assert.match(message, /고른 자리는 equatorial 자리입니다/, `level ${level}`);
+      assert.equal(message.includes('찾는 것은 axial'), level !== 3, `level ${level}`);
+    }
+  }
   const step = { goal: { check: 'ringSubstituent', element: 'C', kind: 'equatorial' } };
   assert.match(run(step, mol).message, /아직/);
   const on = (...ops) => { const m = loadStart({ preset: 'cyclohexane_chair' }); ops.forEach(([el, h]) => applyOp(m, el, h)); return run(step, m); };

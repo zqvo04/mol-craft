@@ -84,13 +84,15 @@ const usage = (text) => ({ usage: text });
 
 const RING_OPENED = '6원 탄소 고리가 끊어졌습니다. ‘되돌리기’나 ‘처음부터’로 고리를 되살려 보세요.';
 
-function pickRingProblem({ kind }, { mol, selection }) {
+function pickRingProblem({ kind }, { mol, selection, level }) {
   if (selection.length !== 1) return usage('고리에 붙은 수소를 하나만 고른 뒤 결과를 확인하세요.');
   const labels = axialEquatorialLabels(mol);
   if (!labels.length) return usage(RING_OPENED);
   const site = labels.find((l) => l.substituent === selection[0]);
   if (!site) return usage('고른 원자는 고리를 이루는 탄소입니다. 그 탄소에 붙은 수소를 고르세요.');
-  return site.kind === kind ? '' : `고른 자리는 ${SITE[site.kind]}. 찾는 것은 ${kind} 자리입니다.`;
+  if (site.kind === kind) return '';
+  // 2지선다라서 3단계부터는 찾는 자리를 말하면 답이 된다.
+  return `고른 자리는 ${SITE[site.kind]}.${level >= 3 ? '' : ` 찾는 것은 ${kind} 자리입니다.`}`;
 }
 
 // smiles가 있으면 치환기 원자 수 대신 분자 전체의 구조를 비교한다.

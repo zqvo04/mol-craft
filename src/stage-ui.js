@@ -286,7 +286,7 @@ export function initStages(host) {
     if (result.ok) showCard('ok', '해냈어요!', result.message, s, resultFacts(host.mol()));
     else if (result.found) showCard('ok', '하나 찾았어요!', result.message);
     else if (result.repeat) showCard('retry', '이미 찾은 분자예요', result.message);
-    else showCard('retry', '아직 조금 달라요. 여기를 살펴보세요', result.message);
+    else showCard('retry', run.stage.level >= 2 ? '아직 달라요' : '아직 조금 달라요. 여기를 살펴보세요', result.message);
     host.sound(!run.failed);
     if (result.found && !result.ok) {
       run.undo = [];
