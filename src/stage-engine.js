@@ -5,7 +5,7 @@ import { loadPreset } from './presets.js';
 import {
   amideSites, assignRS, axialEquatorialLabels, degreeOfUnsaturation, identifyFunctionalGroups, predictedIrBands, protonNmrSignals,
 } from './learning.js';
-import { NAME, diagnose, fromSmiles, josa, parseSmiles, sameMolecule, setStereo, stereoMatches } from './stage-chem.js';
+import { NAME, diagnose, difference, fromSmiles, josa, parseSmiles, sameMolecule, setStereo, stereoMatches } from './stage-chem.js';
 
 // 학습 스테이지의 순수 로직: 시작 분자·목표 판정·단서·채점·추천·진행 저장. DOM과 3Dmol을 모른다.
 
@@ -36,7 +36,7 @@ function countNames(mol, atoms) {
 const heavyOf = (mol, i) => (mol.atoms[i].el === 'H' ? neighbors(mol, i)[0] : i);
 
 function pickProblem({ atoms }, { mol, selection }) {
-  if (selection.length !== 1) return '원자를 하나만 고른 뒤 결과를 확인하세요.';
+  if (selection.length !== 1) return usage('원자를 하나만 고른 뒤 결과를 확인하세요.');
   const heavy = heavyOf(mol, selection[0]);
   if (atoms.includes(heavy)) return '';
   return `고른 곳은 ${countNames(mol, neighbors(mol, heavy))}와 이어진 ${NAME[mol.atoms[heavy].el]}입니다. 미션이 말하는 조건에 맞는지 다시 살펴보세요.`;
@@ -65,7 +65,7 @@ function dihedralProblem(goal, { mol }) {
 }
 
 function overlapProblem({ min }, { mol, companion }) {
-  if (!companion) return '거울상을 돌려 원래 분자에 겹쳐 본 뒤 결과를 확인하세요.';
+  if (!companion) return usage('거울상을 돌려 원래 분자에 겹쳐 본 뒤 결과를 확인하세요.');
   const count = overlapCount(mol, companion);
   return count >= min ? '' : `지금은 원자 ${mol.atoms.length}개 가운데 ${count}개만 겹칩니다. ${min}개가 겹치는 각도를 찾아보세요.`;
 }
@@ -80,29 +80,37 @@ const SITE = {
   equatorial: 'equatorial 자리입니다. equatorial은 고리 바깥쪽으로 비스듬히 뻗습니다',
 };
 
+const usage = (text) => ({ usage: text });
+
 const RING_OPENED = '6원 탄소 고리가 끊어졌습니다. ‘되돌리기’나 ‘처음부터’로 고리를 되살려 보세요.';
 
 function pickRingProblem({ kind }, { mol, selection }) {
-  if (selection.length !== 1) return '고리에 붙은 수소를 하나만 고른 뒤 결과를 확인하세요.';
+  if (selection.length !== 1) return usage('고리에 붙은 수소를 하나만 고른 뒤 결과를 확인하세요.');
   const labels = axialEquatorialLabels(mol);
-  if (!labels.length) return RING_OPENED;
+  if (!labels.length) return usage(RING_OPENED);
   const site = labels.find((l) => l.substituent === selection[0]);
   if (!site) return '고른 원자는 고리를 이루는 탄소입니다. 그 탄소에 붙은 수소를 고르세요.';
   return site.kind === kind ? '' : `고른 자리는 ${SITE[site.kind]}. 찾는 것은 ${kind} 자리입니다.`;
 }
 
-function ringSubstituentProblem({ element, kind }, { mol }) {
+// smiles가 있으면 치환기 원자 수 대신 분자 전체의 구조를 비교한다.
+function ringSubstituentProblem({ element, kind, smiles }, { mol }) {
   const labels = axialEquatorialLabels(mol);
-  if (!labels.length) return RING_OPENED;
+  if (!labels.length) return usage(RING_OPENED);
   const sites = labels.filter((l) => mol.atoms[l.substituent].el !== 'H');
-  if (!sites.length) return `고리에 아직 ${josa(NAME[element], '이', '가')} 붙지 않았습니다. 고리의 수소 하나를 바꿔 보세요.`;
-  if (mol.atoms.filter((a) => a.el !== 'H').length > sites[0].ring.length + 1) return `붙인 원자가 너무 많습니다. ${NAME[element]} 하나만 남기세요.`;
+  if (!sites.length) return usage(`고리에 아직 ${josa(NAME[element], '이', '가')} 붙지 않았습니다. 고리의 수소 하나를 바꿔 보세요.`);
+  if (smiles) {
+    if (!sameMolecule(mol, smiles)) return diagnose(mol, { smiles });
+  } else if (mol.atoms.filter((a) => a.el !== 'H').length > sites[0].ring.length + 1) {
+    return `붙인 원자가 너무 많습니다. ${NAME[element]} 하나만 남기세요.`;
+  }
   const { el } = mol.atoms[sites[0].substituent];
   if (el !== element) return `지금 고리에 붙은 것은 ${NAME[el]}입니다. ${josa(NAME[element], '을', '를')} 붙이세요.`;
   return sites[0].kind === kind ? '' : `지금 붙인 곳은 ${SITE[sites[0].kind]}. 되돌린 뒤 ${kind} 자리의 수소를 바꿔 보세요.`;
 }
 
-// 통과하면 빈 문자열, 아니면 무엇이 다른지 적은 문장.
+// 통과하면 빈 문자열, 아니면 무엇이 다른지 적은 문장. 무엇을 해야 하는지 알려 주는 사용법 문장은
+// usage로 감싸 어느 난이도에서나 그대로 보여 준다.
 const PROBLEM = {
   build: (goal, { mol }) => diagnose(mol, goal),
   pick: pickProblem,
@@ -117,21 +125,58 @@ const PROBLEM = {
 const knownMistake = (step, { mol, selection }) => step.wrong?.find((w) => (w.atoms
   ? selection.length === 1 && w.atoms.includes(heavyOf(mol, selection[0])) : matches(mol, w)))?.say;
 
+// 난이도 단계와 이미 낸 서로 다른 오답 수로 틀렸을 때 얼마나 알려 줄지 정한다.
+// full: 지금처럼, say: 종류와 준비된 설명, kind: 종류만, none: 맞지 않는다고만.
+function reveal({ level, tries = 0 }) {
+  if (level === 4) return 'none';
+  if (level === 2) return tries ? 'full' : 'kind';
+  if (level === 3) return tries ? 'say' : 'kind';
+  return 'full';
+}
+
+const KIND_TEXT = {
+  element: '원소의 종류나 개수가 다릅니다.',
+  charge: '전하가 다릅니다.',
+  hydrogen: '수소의 수가 다릅니다.',
+  bond: '결합의 종류가 다릅니다.',
+  link: '원자가 이어진 순서가 다릅니다.',
+  stereo: '연결은 맞지만 입체 배열이 다릅니다.',
+};
+
+function wrongMessage(step, ctx, problem) {
+  const mode = reveal(ctx);
+  const build = step.goal.check === 'build';
+  if (mode === 'none') {
+    return build ? '아직 목표와 다릅니다. 문제의 조건을 처음부터 하나씩 맞춰 보세요.' : '아직 조건에 맞지 않습니다.';
+  }
+  const vague = build ? KIND_TEXT[difference(ctx.mol, step.goal).kind] : '아직 조건에 맞지 않습니다.';
+  if (mode === 'kind') return vague;
+  return knownMistake(step, ctx) ?? (build && mode === 'say' ? vague : problem);
+}
+
 function collect(step, ctx) {
   const { mol, found } = ctx;
   const { items } = step.goal;
   const hit = items.find((item) => matches(mol, item));
+  // 3단계부터는 몇 개가 남았는지 알려 주지 않는다.
+  const hideLeft = ctx.level >= 3;
   if (hit && found.includes(hit.name)) {
-    return { ok: false, repeat: true, message: `이미 찾은 분자입니다(${hit.name}). 남은 ${items.length - found.length}개를 찾아보세요.` };
+    const left = hideLeft ? '' : ` 남은 ${items.length - found.length}개를 찾아보세요.`;
+    return { ok: false, repeat: true, message: `이미 찾은 분자입니다(${hit.name}).${left}` };
   }
   if (hit) {
     const count = found.length + 1;
     const ok = count === items.length;
-    return { ok, found: hit.name, message: ok ? step.feedback : `새로 찾았습니다: ${hit.name} (${count}/${items.length}). 남은 ${items.length - count}개도 찾아보세요.` };
+    const more = hideLeft ? `새로 찾았습니다: ${hit.name}. 아직 더 있습니다.`
+      : `새로 찾았습니다: ${hit.name} (${count}/${items.length}). 남은 ${items.length - count}개도 찾아보세요.`;
+    return { ok, found: hit.name, message: ok ? step.feedback : more };
   }
-  const known = knownMistake(step, ctx);
+  const mode = reveal(ctx);
+  if (mode === 'none') return { ok: false, message: '찾는 분자가 아닙니다. 문제의 조건을 다시 보세요.' };
+  const known = mode !== 'kind' && knownMistake(step, ctx);
   if (known) return { ok: false, message: known };
   const [now, goals] = [formulaText(mol), [...new Set(items.map((item) => targetFormula(item.smiles)))]];
+  if (mode !== 'full') return { ok: false, message: goals.includes(now) ? '찾는 분자가 아닙니다.' : '분자식이 조건과 다릅니다.' };
   if (!goals.includes(now)) return { ok: false, message: `지금 분자식은 ${now}입니다. 찾는 분자의 분자식은 ${goals.join(' 또는 ')}입니다.` };
   const left = items.find((item) => !found.includes(item.name));
   return { ok: false, message: `분자식은 맞지만 이번에 찾는 분자가 아닙니다. ${diagnose(mol, left)}` };
@@ -142,7 +187,17 @@ function collect(step, ctx) {
 export function evaluate(step, ctx) {
   if (step.goal.check === 'collect') return collect(step, ctx);
   const problem = PROBLEM[step.goal.check](step.goal, ctx);
-  return problem ? { ok: false, message: knownMistake(step, ctx) ?? problem } : { ok: true, message: step.feedback };
+  if (!problem) return { ok: true, message: step.feedback };
+  return { ok: false, message: problem.usage ? knownMistake(step, ctx) ?? problem.usage : wrongMessage(step, ctx, problem) };
+}
+
+export const hintsOf = (step) => [step.hint ?? []].flat();
+
+// 3단계는 분자식만, 4단계는 현재 구조 읽기값을 숨긴다.
+export function readoutFor(step, level) {
+  if (level === 4) return undefined;
+  if (level === 3) return step.tools ? 'formula' : undefined;
+  return step.readout;
 }
 
 // 미션에서 다시 볼 설명: 앞 미션이 끝난 뒤 읽은 카드 전부. 미션이 잇따르면 앞 미션의 설명을 그대로 쓴다.
