@@ -35,12 +35,11 @@ const text = (value, at, what) => assert.ok(typeof value === 'string' && value.t
 
 test('월드: 번호 순서, ID, 보스 위치가 맞고 모든 월드 파일이 등록되어 있다', () => {
   const numbers = WORLDS.map((w) => Number(w.id.match(/^w(\d+)$/)?.[1]));
-  assert.ok(numbers.every((n, k) => n >= 1 && n <= 11 && (k === 0 || n > numbers[k - 1])), `월드 순서: ${WORLDS.map((w) => w.id)}`);
+  assert.ok(numbers.every((n, k) => n >= 1 && (k === 0 || n > numbers[k - 1])), `월드 순서: ${WORLDS.map((w) => w.id)}`);
   assert.equal(folder('../src/stages').filter((name) => /^w\d+/.test(name)).length, WORLDS.length, 'src/stages/index.js에 등록하지 않은 월드 파일이 있습니다');
   assert.equal(new Set(STAGES.map((s) => s.id)).size, STAGES.length, '스테이지 ID가 겹칩니다');
   WORLDS.forEach((world, w) => {
     text(world.title, world.id, 'title');
-    text(world.source, world.id, 'source');
     world.stages.forEach((stage, k) => {
       assert.equal(stage.id, `${numbers[w]}-${k + 1}`, `${world.id}: ${k + 1}번째 스테이지 ID`);
       assert.equal(stage.boss === true, k === world.stages.length - 1, `${stage.id}: 보스는 월드의 마지막 스테이지 하나입니다`);

@@ -13,11 +13,17 @@ const $ = (id) => document.getElementById(id);
 
 export function initStages(host) {
   const [map, player, card, nextButton] = ['stage-map', 'stage-player', 'stage-result', 'stage-next'].map($);
-  // { stage, index, mistakes, solved, failed, tool, picked, undo, origin, scene, found, visited, companion, angle, best }
+  // { stage, index, mistakes, solved, failed, tried, tool, picked, undo, origin, scene, found, visited, companion, angle, best }
   let run = null;
 
-  const progress = () => { try { return parseProgress(localStorage.getItem(PROGRESS_KEY)); } catch { return parseProgress(null); } };
-  const save = (p) => { try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(p)); } catch { /* 저장 불가여도 이번 풀이는 계속된다 */ } };
+  let unsaved = null; // 저장이 막힌 브라우저에서도 창을 닫기 전까지는 진행이 이어지게 한다.
+  const progress = () => {
+    if (unsaved) return unsaved;
+    try { return parseProgress(localStorage.getItem(PROGRESS_KEY)); } catch { return parseProgress(null); }
+  };
+  const save = (p) => {
+    try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(p)); unsaved = null; } catch { unsaved = p; }
+  };
   const step = () => run.stage.steps[run.index];
   const playing = () => run && step()?.kind === 'do' && !run.solved;
   const touchable = () => playing() && Boolean(step().tools || step().type === 'pick');
@@ -48,7 +54,7 @@ export function initStages(host) {
 
   function advance() {
     run.index += 1;
-    Object.assign(run, { solved: false, failed: false, picked: [], undo: [], found: [], visited: [], companion: null, best: 0, tool: step()?.tools?.[0] });
+    Object.assign(run, { solved: false, failed: false, tried: null, picked: [], undo: [], found: [], visited: [], companion: null, best: 0, tool: step()?.tools?.[0] });
     clearCard();
     if (!step()) { finish(); return; }
     const { steps } = run.stage;
@@ -202,7 +208,12 @@ export function initStages(host) {
     if (result.found) run.found.push(result.found);
     run.solved = result.ok;
     run.failed = !result.ok && !result.found;
-    if (run.failed && !result.repeat) run.mistakes += 1;
+    if (run.failed && !result.repeat) {
+      // 바꾸지 않고 다시 낸 것은 새 실수가 아니다.
+      const tried = JSON.stringify([host.mol(), run.angle, s.type === 'pick' && run.picked]);
+      if (tried !== run.tried) run.mistakes += 1;
+      run.tried = tried;
+    }
     if (s.type !== 'pick') run.picked = [];
     if (result.ok) showCard('ok', '해냈어요!', result.message, s.grade, resultFacts(host.mol()));
     else if (result.found) showCard('ok', '하나 찾았어요!', result.message);
@@ -306,7 +317,10 @@ export function initStages(host) {
     $('stage-hint-text').scrollIntoView({ block: 'nearest' });
     sync();
   });
-  nextButton.addEventListener('click', () => {
+  // 두 번 누르거나 Enter를 누르고 있어도 한 단계만 나아간다. 아니면 결과 카드를 못 보고 지나친다.
+  nextButton.addEventListener('keydown', (ev) => { if (ev.repeat) ev.preventDefault(); });
+  nextButton.addEventListener('click', (ev) => {
+    if (ev.detail > 1) return;
     if (!playing()) advance();
     else if (run.failed) { revise(); sync(); } else check();
   });

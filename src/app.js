@@ -1879,6 +1879,7 @@ window.addEventListener('blur', () => heldKeys.clear());
 // ---- 키보드: Esc 해제, Ctrl+A 전체선택, Del 삭제, Ctrl+D 복제, Ctrl+Z 실행취소, Ctrl+Shift+Z 재실행 ----
 document.addEventListener('keydown', (ev) => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+  if (document.querySelector('dialog[open]')) return; // 대화상자 뒤의 분자를 건드리지 않는다.
   // 카메라 키는 수식키가 없을 때만 잡는다(Ctrl+A 전체선택, Ctrl+D 복제와 겹치지 않게).
   const k = ev.key.toLowerCase();
   if (CAMERA_KEYS.has(k) && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {

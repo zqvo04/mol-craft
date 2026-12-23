@@ -198,6 +198,7 @@ test('월드 안은 순서대로, 다음 월드는 앞 월드에서 4개를 깨�
 test('손상된 진행 데이터는 빈 진행으로 복구한다', () => {
   for (const raw of [null, '', '{', '{"v":9}', '[]']) assert.deepEqual(parseProgress(raw), emptyProgress());
   assert.deepEqual(parseProgress('{"v":1,"stages":{"a":2}}').stages, { a: 2 });
+  assert.deepEqual(parseProgress('{"v":1,"stages":{"a":3,"b":"3","c":99,"d":-1,"e":null,"f":0,"g":1.5}}').stages, { a: 3 });
 });
 
 test('최하위 원자단을 뒤로 돌려도 R/S가 유지되고 -z를 향한다', () => {

@@ -273,7 +273,8 @@ export const emptyProgress = () => ({ v: 1, stages: {} });
 export function parseProgress(raw) {
   try {
     const data = JSON.parse(raw);
-    return data?.v === 1 && data.stages && typeof data.stages === 'object' ? data : emptyProgress();
+    if (data?.v !== 1) return emptyProgress();
+    return { v: 1, stages: Object.fromEntries(Object.entries(data.stages ?? {}).filter(([, stars]) => [1, 2, 3].includes(stars))) };
   } catch { return emptyProgress(); }
 }
 

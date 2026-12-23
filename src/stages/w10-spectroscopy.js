@@ -1,7 +1,7 @@
 // 문장은 모두 자체 집필이며 교재 원문·도판·문제를 옮기지 않는다.
 // 정답 분자의 이름은 풀기 전(goal·read·text·hint·wrong)에 적지 않는다.
 export default {
-  id: 'w10', title: '분광 탐정', source: '12장',
+  id: 'w10', title: '분광 탐정',
   stages: [
     {
       id: '10-1', title: '신호가 하나뿐', goal: '단서 세 가지를 읽는 법을 익히고, 대칭인 분자를 찾는다',

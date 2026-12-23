@@ -80,6 +80,11 @@ const server = createServer((req, res) => {
       await page.evaluate((stages) => localStorage.setItem('molcraft:progress', JSON.stringify({ v: 1, stages })), Object.fromEntries(cleared));
       await page.click('#stage-open');
       await shot(`${id}-map`);
+      const free = () => page.evaluate(() => { const { mol, selection, tool } = window.__probe.state; return JSON.stringify([mol, selection, tool]); });
+      const untouched = await free();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.press('2');
+      assert.equal(await free(), untouched, '지도가 열려 있으면 자유 조립 단축키가 듣지 않아야 한다');
       let recovered = false; // 월드의 첫 조립 단계에서 한 번, 실패한 뒤 되살리는 길을 확인한다.
 
       for (const [index, stage] of world.stages.entries()) {
@@ -113,6 +118,15 @@ const server = createServer((req, res) => {
               assert.ok(await page.isVisible('#stage-result.retry'), `${at}: 빈 제출은 실패 카드를 띄워야 한다`);
               assert.equal(await page.textContent('#stage-next'), '고쳐 보기', at);
               await shot(`${stage.id}-${k}-fail`);
+              // 같은 분자를 다시 내도 안내만 되풀이하고 실수로 세지 않는다(세면 아래 별이 하나 줄어든다).
+              for (let again = 0; again < 2; again++) {
+                await page.click('#stage-next');
+                await page.focus('#stage-next');
+                await page.keyboard.down('Enter');
+                await page.keyboard.down('Enter'); // 누르고 있으면 repeat 이벤트가 이어진다.
+                await page.keyboard.up('Enter');
+                assert.equal(await page.textContent('#stage-next'), '고쳐 보기', `${at}: 누르고 있는 Enter는 한 번만 듣는다`);
+              }
               await page.click('#stage-reset');
               assert.equal(await page.textContent('#stage-next'), '결과 확인', `${at}: 처음부터 뒤에는 다시 제출할 수 있어야 한다`);
               assert.equal(await card(), '', at);
@@ -129,7 +143,7 @@ const server = createServer((req, res) => {
             }
             for (const [n, ops] of runs.entries()) {
               await perform(ops);
-              await page.click('#stage-next');
+              await page[failedHere ? 'dblclick' : 'click']('#stage-next'); // 두 번 눌러도 결과 카드를 건너뛰지 않는다.
               if (n < runs.length - 1) assert.match(await card(), /새로 찾았습니다/, `${at} ${n + 1}번째 분자`);
               if (n < runs.length - 1) await shot(`${stage.id}-${k}-found${n + 1}`);
             }
@@ -138,7 +152,11 @@ const server = createServer((req, res) => {
             await shot(`${stage.id}-${k}-ok`);
           }
           assert.equal(await page.isDisabled('#stage-next'), false, at);
-          await page.click('#stage-next');
+          const toMission = !index && step.kind === 'read' && stage.steps[k + 1].kind === 'do';
+          // 조립 단계에서는 버튼이 오른쪽으로 좁아지므로 두 번째 클릭도 같은 버튼에 닿는 오른쪽 끝을 누른다.
+          if (toMission) await page.dblclick('#stage-next', { position: { x: (await page.locator('#stage-next').boundingBox()).width - 30, y: 20 } });
+          else await page.click('#stage-next');
+          if (toMission) assert.equal(await card(), '', `${at}: 두 번 눌러도 손대지 않은 분자를 제출하지 않는다`);
         }
         assert.match(await page.textContent('.stage-clear'), failedHere ? /★★☆/ : /★★★/, stage.id);
         if (stage.boss) assert.match(await page.textContent('.stage-clear'), /월드 정복/);

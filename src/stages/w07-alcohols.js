@@ -1,6 +1,6 @@
 // 문장은 모두 자체 집필이며 교재 원문·도판·문제를 옮기지 않는다.
 export default {
-  id: 'w7', title: '알코올·에터·싸이올', source: '7·8장',
+  id: 'w7', title: '알코올·에터·싸이올',
   stages: [
     {
       id: '7-1', title: '1차·2차·3차', goal: 'OH가 붙은 탄소로 알코올의 등급을 나눈다',
@@ -17,7 +17,7 @@ export default {
     {
       id: '7-2', title: '산화의 계단', goal: '1차 알코올이 알데하이드를 거쳐 카복실산이 되는 길을 따라간다',
       steps: [
-        { kind: 'read', title: 'C–H가 C–O로', body: '유기화학에서 산화는 대개 탄소의 C–H 결합이 C–O 결합으로 바뀌는 일입니다. 1차 알코올은 OH가 붙은 탄소에 H가 둘이라 두 번 산화될 수 있습니다. 어디서 멈출지는 시약과 물이 정합니다.', grade: 'rule' },
+        { kind: 'read', title: 'C–H가 C–O로', body: '유기화학에서 산화는 대개 탄소의 C–H 결합이 C–O 결합으로 바뀌는 일입니다. 1차 알코올은 OH가 붙은 탄소에 H가 둘이라, C=O에 H가 붙은 알데하이드를 거쳐 C=O에 OH가 붙은 카복실산까지 두 번 산화될 수 있습니다. 어디서 멈출지는 시약과 물이 정합니다.', grade: 'rule' },
         { kind: 'do', type: 'transform', text: '에탄올(CH₃CH₂OH)을 물이 없는 용매에서 순한 산화제 PCC로 산화합니다. 첫 계단에서 멈춘 아세트알데하이드(CH₃CHO)를 만드세요.', start: { smiles: 'CCO' }, tools: ['bond', 'O', 'erase'], goal: { check: 'build', smiles: 'CC=O' }, readout: 'formula', hint: 'H 둘이 빠지고 C–O가 C=O로 바뀝니다. 결합 도구로 C와 O를 한 번 더 이으세요.', feedback: '탄소와 산소에서 H가 하나씩 빠져 C=O가 되었습니다. 카보닐 탄소 둘레는 약 120°로 벌어진 평면입니다. 이 탄소에는 아직 H가 하나 남아 있어 한 계단 더 오를 수 있습니다.', grade: 'rule', wrong: [{ smiles: 'CC(=O)O', say: '두 번 산화된 아세트산입니다. 물이 없는 PCC 조건에서는 여기까지 가지 않습니다. OH의 O를 지우세요.' }, { smiles: 'CC(O)O', say: '한 탄소에 OH가 둘 붙었습니다. 하나를 지운 뒤, 남은 O와 탄소를 이중결합으로 이으세요.' }] },
         { kind: 'read', title: '물이 있으면 한 걸음 더', body: '물이 있으면 알데하이드에 물이 붙어 한 탄소에 OH가 둘인 수화물이 생깁니다. 이 수화물의 C–H가 다시 산화되면 카복실산이 됩니다. PCC를 물 없이 쓰는 까닭입니다.', grade: 'model' },
         { kind: 'do', type: 'transform', text: '이번에는 산성 수용액에서 K₂Cr₂O₇로 산화합니다. 아세트알데하이드를 아세트산(CH₃COOH)으로 바꾸세요.', tools: ['bond', 'O', 'erase'], goal: { check: 'build', smiles: 'CC(=O)O' }, readout: 'formula', hint: '카보닐 탄소에 하나 남은 H를 보세요. C–H가 C–O로 바뀔 차례입니다.', feedback: '카보닐 탄소의 마지막 H가 OH로 바뀌어 아세트산이 되었습니다. 포도주가 공기 중에서 식초로 시어지는 것도 에탄올이 아세트산으로 산화되는 변화입니다. 이제 이 탄소에는 H가 없어 이 조건에서는 더 산화되지 않습니다.', grade: 'rule', wrong: [{ smiles: 'O=CCO', say: 'O가 카보닐 탄소가 아니라 CH₃ 쪽에 붙었습니다. 그 O를 지우고, C=O 탄소의 H를 O로 바꾸세요.' }, { smiles: 'CC(O)O', say: 'C=O가 단일결합으로 풀린 수화물입니다. 두 O 가운데 하나를 탄소와 이중결합으로 이으세요. 그러면 이 탄소의 H가 빠지며 아세트산이 됩니다.' }] },
@@ -32,7 +32,7 @@ export default {
       id: '7-3', title: '멈추는 산화', goal: '2차 알코올의 산화가 케톤에서 멈추는 까닭을 안다',
       steps: [
         { kind: 'read', title: 'H가 하나뿐이라면', body: '2차 알코올은 OH가 붙은 탄소에 H가 하나뿐입니다. 산화에 쓸 C–H도 하나뿐인 셈입니다. 그래서 물이 있는 센 산화제를 써도 한 계단만 오르고 멈춥니다.', grade: 'rule' },
-        { kind: 'do', type: 'transform', text: '2-프로판올((CH₃)₂CHOH)을 산성 K₂Cr₂O₇ 수용액으로 산화한 생성물을 만드세요.', start: { smiles: 'CC(C)O' }, tools: ['bond', 'O', 'erase'], goal: { check: 'build', smiles: 'CC(=O)C' }, readout: 'bond', hint: 'C–H가 C–O로 바뀝니다. O가 이미 붙은 가운데 탄소와 그 O를 한 번 더 이으세요.', feedback: '가운데 탄소의 H와 O의 H가 빠져 케톤인 아세톤(CH₃COCH₃)이 되었습니다. 카보닐 탄소에 H가 남지 않았으니 여기서 멈춥니다. 더 산화하려면 튼튼한 C–C 결합을 끊어야 합니다.', grade: 'rule', wrong: [{ smiles: 'CC(C)(O)O', say: '한 탄소에 OH가 둘 붙은 아세톤의 수화물입니다. 물속에서 아주 적게만 있고 대부분 C=O 꼴입니다. O 하나를 지우고, 남은 O와 탄소를 이중결합으로 이으세요.' }, { smiles: 'CC(O)=C', say: '이중결합이 탄소 사이에 놓였습니다. C=C를 단일결합이 될 때까지 이은 뒤, 가운데 탄소와 O를 이중결합으로 이으세요.' }] },
+        { kind: 'do', type: 'transform', text: '2-프로판올((CH₃)₂CHOH)을 산성 K₂Cr₂O₇ 수용액으로 산화한 생성물을 만드세요.', start: { smiles: 'CC(C)O' }, tools: ['bond', 'O', 'erase'], goal: { check: 'build', smiles: 'CC(=O)C' }, readout: 'bond', hint: 'C–H가 C–O로 바뀝니다. O가 이미 붙은 가운데 탄소와 그 O를 한 번 더 이으세요.', feedback: '가운데 탄소의 H와 O의 H가 빠져 아세톤(CH₃COCH₃)이 되었습니다. 이렇게 C=O 양쪽에 탄소가 붙은 분자를 케톤이라고 하며, 카보닐 탄소에 H가 남지 않아 여기서 멈춥니다. 더 산화하려면 튼튼한 C–C 결합을 끊어야 합니다.', grade: 'rule', wrong: [{ smiles: 'CC(C)(O)O', say: '한 탄소에 OH가 둘 붙은 아세톤의 수화물입니다. 물속에서 아주 적게만 있고 대부분 C=O 꼴입니다. O 하나를 지우고, 남은 O와 탄소를 이중결합으로 이으세요.' }, { smiles: 'CC(O)=C', say: '이중결합이 탄소 사이에 놓였습니다. C=C를 단일결합이 될 때까지 이은 뒤, 가운데 탄소와 O를 이중결합으로 이으세요.' }] },
         { kind: 'quiz', q: '3차 알코올인 (CH₃)₃COH를 산성 K₂Cr₂O₇ 수용액에 넣으면?', options: [
           { t: 'OH가 붙은 탄소에 H가 없어 이렇게 산화되지 않는다', ok: true, why: 'C–O로 바꿀 C–H가 그 탄소에 없습니다. 카보닐이 되려면 C–C 결합을 끊어야 합니다.' },
           { t: '케톤이 된다', why: '케톤이 되려면 OH가 붙은 탄소에서 H가 하나 빠져야 합니다. 3차 탄소에는 그 H가 없습니다.' },

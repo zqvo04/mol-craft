@@ -24,8 +24,8 @@ export const WORLDS = [
   w11,
 ];
 
-export const STAGES = WORLDS.flatMap(({ id, title, source, stages }) =>
-  stages.map((stage) => ({ ...stage, world: { id, title, source } })));
+export const STAGES = WORLDS.flatMap(({ id, title, stages }) =>
+  stages.map((stage) => ({ ...stage, world: { id, title } })));
 
 // uff.scanDihedral(relax: true, 15° 간격)의 상대 에너지(kcal/mol), 0°→180°. 좌우 대칭이라 절반만 둔다.
 // 실시간 계산은 뷰테인에서 1초 이상 화면을 막는다. test/stages.test.js가 엔진과 다시 대조한다.

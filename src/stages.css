@@ -64,6 +64,7 @@
 #stage-note { color: var(--muted-fg); font-size: 13px; }
 #stage-note.refused { color: var(--fg); padding: 8px 12px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 #stage-readout, #stage-found { font-size: 13.5px; font-weight: 600; }
+#stage-found { word-break: keep-all; }
 .stage-hint { padding: 10px 12px; border-left: 3px solid var(--primary); background: color-mix(in srgb, var(--primary) 9%, transparent); font-size: 13.5px; }
 .stage-card { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); line-height: 1.65; }
 .stage-card.ok { border-left-color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
