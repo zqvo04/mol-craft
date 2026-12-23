@@ -1,6 +1,6 @@
 # 공개 출시 준비: 점검 결과와 개선 계획
 
-점검일 2026-12-23 · 기준 커밋 `f62395a` · 상태: **A안 승인, 1단계 구현 완료, 2단계 코드 준비 완료(main 병합·Pages 설정·Supabase 적용 전)**
+점검일 2026-12-23 · 기준 커밋 `f62395a` · 상태: **A안 승인, 1단계 구현 완료, 2단계 코드 준비 완료(main 병합·Pages 설정·Supabase 접근 차단 전)**
 
 ## 목표와 가정
 
@@ -91,7 +91,7 @@
 **진행(2026-12-23):**
 - 1: `scripts/build-site.sh`, `.github/workflows/test.yml`. 소유자의 Pages 설정 변경이 남았다.
 - 3: `about.html`. 문의처는 GitHub 이슈로 두었다. 라이선스는 소유자가 정한다.
-- 4: `supabase/short_links.sql`(병합 전 적용) → 새 앱 배포 → `supabase/short_links_lockdown.sql`. 로컬 PostgreSQL 16에서 확인했고 실제 서버에는 적용하지 않았다.
+- 4: `supabase/short_links.sql`(병합 전 적용) → 새 앱 배포 → `supabase/short_links_lockdown.sql`. 첫 SQL은 2026-12-23 실제 서버에 적용했고, 마지막 SQL은 새 앱 배포 뒤로 남았다.
 - 5: 문헌값 28개에 출처를 달았다. 원문과 다른 값을 고쳤고, 근거를 못 찾은 수치 5개(고리 스트레인 27, tert-뷰틸 4.9, 엔올 99.9%, 포도당 99%, 아세트산 이온 1.26 Å)는 뺐거나 근거 있는 표현으로 바꿨다. gauche 65°는 화면 곡선의 값이라 `정성 모델`로 바꿨다. 전공자 검토는 `docs/review/stages.md`로 한다.
 
 **통과 조건:** 서비스 주소에서 `docs/`와 `.textbook-kb/`가 404. 고지 화면 공개. 내용 검토의 미해결 오류 0건.
