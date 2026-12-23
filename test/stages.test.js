@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { CURVES, STAGES, WORLDS } from '../src/stages/index.js';
 import { SOURCES } from '../src/stage-sources.js';
-import { evaluate, loadStart, mirrorOverlay } from '../src/stage-engine.js';
+import { evaluate, hintsOf, loadStart, mirrorOverlay } from '../src/stage-engine.js';
 import { applyOp, parseSmiles } from '../src/stage-chem.js';
 import { loadPreset } from '../src/presets.js';
 import { setDihedral } from '../src/model.js';
 import { MAX_VALENCE } from '../src/params.js';
 import { minimize, scanDihedral } from '../src/uff.js';
+import { depthProblems, shallowSolutions } from '../scripts/check-stage-depth.mjs';
 
 // 월드가 늘어도 고칠 필요가 없다. 월드는 WORLDS에서, 정답 기록은 test/solutions에서 찾는다.
 const folder = (path) => readdirSync(new URL(path, import.meta.url)).filter((name) => name.endsWith('.js'));
@@ -92,7 +93,10 @@ function checkQuiz(step, at) {
 }
 
 function checkDo(step, at) {
-  for (const field of ['text', 'hint', 'feedback']) text(step[field], at, field);
+  for (const field of ['text', 'feedback']) text(step[field], at, field);
+  // hint는 한 문장이거나 문장 목록이다.
+  assert.ok(hintsOf(step).length, `${at}: hint이(가) 필요합니다`);
+  for (const hint of hintsOf(step)) text(hint, at, 'hint');
   within(GRADES, step.grade, at, 'grade');
   checkSource(step, at);
   assert.ok(sentences(step.feedback) <= 3, `${at}: 피드백이 ${sentences(step.feedback)}문장입니다(3문장 이내)`);
@@ -211,6 +215,111 @@ for (const world of WORLDS) {
       });
     }
   });
+}
+
+// ---- 난이도 단계 규칙 -----------------------------------------------------------
+
+// 명세 5절의 월드별 단계 배정. 스테이지 순서대로 한 글자가 한 단계다.
+const LEVELS = {
+  w1: '111223', w2: '1122233', w3: '2223334', w4: '223334', w5: '2233344', w6: '2233344',
+  w7: '22333444', w8: '233444', w9: '2333444', w10: '233444', w11: '23334444',
+};
+
+// level이 있는 월드의 규칙 위반을 문장 목록으로 돌려준다. 최단 조작 수는 scripts/check-stage-depth.mjs가 본다.
+function levelProblems(world) {
+  const levels = world.stages.map((s) => s.level);
+  if (levels.every((level) => level === undefined)) return [];
+  if (levels.includes(undefined)) return [`${world.id}: 월드의 모든 스테이지에 level을 두거나 하나도 두지 않습니다`];
+  const problems = [];
+  if (levels.some((level) => ![1, 2, 3, 4].includes(level))) problems.push(`${world.id}: level은 1~4의 정수입니다`);
+  if (levels.some((level, k) => k && (level < levels[k - 1] || level > levels[k - 1] + 1))) {
+    problems.push(`${world.id}: level이 내려가거나 한 번에 2 이상 오릅니다`);
+  }
+  if (levels.join('') !== LEVELS[world.id]) problems.push(`${world.id}: 배정이 명세와 다릅니다(${levels.join(' ')})`);
+  for (const stage of world.stages) {
+    stage.steps.forEach((step, index) => {
+      if (step.kind !== 'do') return;
+      const at = `${stage.id}/${index}`;
+      const assembly = ASSEMBLY.includes(step.type);
+      if (assembly && stage.level >= 2 && !step.formulaGiven && /C(?:[₂-₉]|H)/.test(step.text)) {
+        problems.push(`${at}: 2단계부터는 문제에 분자식·구조식을 쓰지 않습니다(분자식이 조건이면 formulaGiven)`);
+      }
+      const hints = hintsOf(step).length;
+      if (assembly && stage.level >= 3) {
+        if (hints !== 2) problems.push(`${at}: 3단계 이상 조립 문제는 힌트가 2개입니다`);
+      } else if (!hints) problems.push(`${at}: 힌트가 1개 이상 있어야 합니다`);
+    });
+  }
+  // 긴 보기를 고르면 맞는 퀴즈가 많으면 읽지 않고도 풀린다.
+  const quizzes = world.stages.flatMap((s) => s.steps).filter((s) => s.kind === 'quiz');
+  const longest = quizzes.filter(({ options }) => options.every((o) => o.ok
+    || [...o.t].length < [...options.find((x) => x.ok).t].length)).length;
+  if (longest > quizzes.length * 0.34) problems.push(`${world.id}: 정답이 가장 긴 퀴즈가 ${longest}/${quizzes.length}개입니다(34% 이하)`);
+  return problems;
+}
+
+const buildStep = (extra) => ({ kind: 'do', type: 'build', text: '에테인을 만드세요.', hint: '방향', ...extra });
+const quizStep = (right, wrong) => ({ kind: 'quiz', options: [{ t: right, ok: true }, { t: wrong }] });
+const fakeWorld = (levels, steps = () => [], id = 'w1') => ({
+  id, stages: [...levels].map((level, k) => ({ id: `${id}-${k + 1}`, level: level === '-' ? undefined : Number(level), steps: steps(k) })),
+});
+
+test('난이도 규칙: level이 없는 월드와 규칙을 지킨 월드는 통과한다', () => {
+  assert.deepEqual(levelProblems(fakeWorld('------', () => [buildStep({ text: 'CH₄', hint: undefined })])), []);
+  assert.deepEqual(levelProblems(fakeWorld('111223', (k) => [buildStep({ hint: k === 5 ? ['방향', '방법'] : '방향' }), quizStep('가', '나다')])), []);
+});
+
+test('난이도 규칙: 어긴 것을 하나씩 잡는다', () => {
+  const only = (world, pattern) => {
+    const problems = levelProblems(world);
+    assert.equal(problems.length, 1, problems.join('\n'));
+    assert.match(problems[0], pattern);
+  };
+  const two = (k) => [buildStep({ hint: k === 5 ? ['방향', '방법'] : '방향' })];
+  only(fakeWorld('11122-', two), /모든 스테이지/);
+  only(fakeWorld('22', () => [], 'w99'), /배정/);
+  assert.ok(levelProblems(fakeWorld('05', () => [], 'w99')).some((p) => /1~4/.test(p)));
+  assert.ok(levelProblems(fakeWorld('21', () => [], 'w99')).some((p) => /내려가거나/.test(p)));
+  assert.ok(levelProblems(fakeWorld('13', () => [], 'w99')).some((p) => /내려가거나/.test(p)));
+  only(fakeWorld('111222', two), /배정/);
+  for (const formula of ['C₂H₆를 만드세요.', 'CH₃를 붙이세요.']) {
+    only(fakeWorld('111223', (k) => (k === 3 ? [buildStep({ text: formula })] : two(k))), /분자식/);
+    assert.deepEqual(levelProblems(fakeWorld('111223', (k) => (k === 3 ? [buildStep({ text: formula, formulaGiven: true })] : two(k)))), []);
+  }
+  only(fakeWorld('111223', () => [buildStep()]), /힌트가 2개/);
+  only(fakeWorld('111223', (k) => (k === 0 ? [buildStep({ hint: [] })] : two(k))), /힌트가 1개 이상/);
+  only(fakeWorld('111223', (k) => [...two(k), quizStep(k < 3 ? '긴 정답' : '답', '오답')]), /정답이 가장 긴 퀴즈/);
+});
+
+test('깊이 검사: 지금의 3-6 미션은 2번에 풀리고, 메테인에서 프로펜은 2번에 풀리지 않는다', () => {
+  const butene = { kind: 'do', type: 'transform', start: { smiles: 'C=CCC' }, tools: ['bond', 'flip', 'erase'], goal: { check: 'build', smiles: 'CC=CC', ez: 'E' }, relax: true };
+  const [shortest] = shallowSolutions(butene, loadStart(butene.start));
+  assert.equal(shortest?.ops.length, 2);
+  const propene = { kind: 'do', type: 'build', start: { smiles: 'C' }, tools: ['C', 'bond', 'flip', 'erase'], goal: { check: 'build', smiles: 'C=CC' }, relax: true };
+  assert.deepEqual(shallowSolutions(propene, loadStart(propene.start)), []);
+});
+
+test('깊이 검사: 수소 자리를 가리는 목표와 모으기 항목을 빠뜨리지 않는다', () => {
+  const axial = { kind: 'do', type: 'transform', tools: ['C'], goal: { check: 'ringSubstituent', element: 'C', kind: 'axial', smiles: 'CC1CCCCC1' } };
+  assert.equal(shallowSolutions(axial, loadStart({ smiles: 'C1CCCCC1' }))[0]?.ops.length, 1);
+  const collect = { kind: 'do', type: 'collect', tools: ['C', 'bond'], goal: { check: 'collect', items: [{ smiles: 'CC', name: '에테인' }, { smiles: 'C=CC', name: '프로펜' }, { smiles: 'C=C', name: '에텐' }] } };
+  assert.deepEqual(shallowSolutions(collect, loadStart({ smiles: 'C' })).map((s) => [s.name, s.ops.length]), [['에테인', 1], ['에텐', 2]]);
+});
+
+test('깊이 검사: start가 없는 단계는 앞 단계의 정답에서 시작하고, 3단계 미만은 보지 않는다', () => {
+  const steps = [
+    { kind: 'do', type: 'build', start: { smiles: 'C' }, tools: ['C'], goal: { check: 'build', smiles: 'CCC' } },
+    { kind: 'do', type: 'transform', tools: ['bond'], goal: { check: 'build', smiles: 'C#CC' } },
+  ];
+  const solutions = { '9-1/0': [['C', 0], ['C', 0]] };
+  const problems = depthProblems([{ id: '9-1', level: 3, steps }], solutions);
+  assert.equal(problems.length, 2, problems.join('\n'));
+  assert.match(problems[1], /^9-1\/1: 조작 2번/);
+  assert.deepEqual(depthProblems([{ id: '9-1', level: 2, steps }], solutions), []);
+});
+
+for (const world of WORLDS) {
+  test(`${world.id} ${world.title}: 난이도 단계 규칙`, () => assert.deepEqual(levelProblems(world), []));
 }
 
 test('저장해 둔 비틀림 곡선이 UFF 완화 스캔과 일치한다', () => {
