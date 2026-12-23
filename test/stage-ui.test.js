@@ -21,7 +21,7 @@ test('스테이지 화면이 쓰는 고정 id가 마크업에 모두 있다', as
 
 test('조립은 데스크톱 전용이라 모바일 헤더 규칙이 진입 버튼을 숨긴다', async () => {
   const [html, css] = await Promise.all([source('index.html'), source('src/stages.css')]);
-  assert.match(html, /header > :not\(strong\)[^{]*\{ display: none; \}/);
+  assert.match(html, /\.header-group > :not\(strong\)[^{]*\{ display: none; \}/);
   assert.doesNotMatch(html, /:not\(#stage-open\)/);
   assert.doesNotMatch(css, /#stage-open[^}]*display:/);
 });
@@ -43,5 +43,5 @@ test('오프라인 셸이 스테이지 코드와 모든 월드 파일을 포함�
   const [worker, worlds] = await Promise.all([source('service-worker.js'), readdir(new URL('src/stages/', root))]);
   const files = ['stage-chem.js', 'stage-engine.js', 'stage-ui.js', 'stage-map.js', 'stage-view.js', 'stages.css', ...worlds.map((f) => `stages/${f}`)];
   for (const file of files) assert.ok(worker.includes(`'./src/${file}'`), file);
-  assert.match(worker, /mol-craft-shell-v5/);
+  assert.match(worker, /mol-craft-shell-v6/);
 });

@@ -26,6 +26,7 @@ jobs:
       matrix:
         check:
           - verify-startup.cjs
+          - verify-ui.cjs
           - verify-stages.cjs w1 w2 w3
           - verify-stages.cjs w4 w5 w6
           - verify-stages.cjs w7 w8 w9

@@ -614,8 +614,8 @@ function updatePanels(e) {
       const v = vseprCheck(state.mol, i);
       const worst = Math.max(...v.angles.map((a) => a.deviation));
       const status = v.satisfied
-        ? '<span style="color:var(--success)">이상각 만족</span>'
-        : `<span style="color:var(--accent)">Δ${worst.toFixed(1)}°</span>`;
+        ? '<span style="color:var(--success-text)">이상각 만족</span>'
+        : `<span style="color:var(--warn-text)">Δ${worst.toFixed(1)}°</span>`;
       return `<tr><td>${state.mol.atoms[i].el}${i} (배위 ${v.coordination})</td><td>${status}</td></tr>`;
     });
   $('vsepr').innerHTML = rows.length ? `<table>${rows.join('')}</table>` : '—';
@@ -623,7 +623,7 @@ function updatePanels(e) {
   // 안정도 HUD: 점수 + 심각한 것 몇 개만. 나머지는 개수로 접고, 어느 원자인지는
   // 3D 표식(render의 overlayLabels)이 직접 가리킨다.
   const s2 = hudSummary(state.lastStability ?? stability(state.mol));
-  const scoreColor = s2.score >= 80 ? 'var(--success)' : s2.score >= 50 ? 'var(--accent)' : '#dc2626';
+  const scoreColor = s2.score >= 80 ? 'var(--success-text)' : s2.score >= 50 ? 'var(--warn-text)' : 'var(--danger-text)';
   $('stability').innerHTML = `<span style="color:${scoreColor};font-weight:700">${s2.score}</span>`
     + s2.shown.map((x) => `<span class="chip ${x.level}">${x.level === 'danger' ? '✕' : '▲'} ${x.msg}</span>`).join('')
     + (s2.more ? `<span class="chip">+${s2.more}개</span>` : '');
@@ -1071,7 +1071,7 @@ function updateToolHint() {
   if (state.tool === 'select' && state.selection.length >= 2) {
     msg += ` · <b>${state.selection.length}개</b> 선택됨`;
   }
-  msg += ' <span style="opacity:.7">· 카메라: WASD 회전 · QE 확대축소 · Shift+WASD 이동</span>';
+  msg += ' · 카메라: WASD 회전 · QE 확대축소 · Shift+WASD 이동';
   $('toolhint').innerHTML = msg;
 }
 

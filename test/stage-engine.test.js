@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  cipLabels, cluesFor, emptyProgress, evaluate, isUnlocked, loadStart, mirrorOverlay, nextStage, orientAway,
+  cipLabels, cluesFor, emptyProgress, evaluate, loadStart, mirrorOverlay, nextStage, orientAway,
   overlapCount, parseProgress, readsFor, recordStage, resultFacts, starsFor,
 } from '../src/stage-engine.js';
 import { applyOp } from '../src/stage-chem.js';
@@ -177,22 +177,18 @@ test('별은 실수 0회 3개, 1–2회 2개, 그 이상 1개다', () => {
   assert.deepEqual([0, 1, 2, 3, 9].map(starsFor), [3, 2, 2, 1, 1]);
 });
 
-test('월드 안은 순서대로, 다음 월드는 앞 월드에서 4개를 깨면 열린다', () => {
-  const world = (n) => ({ id: `w${n}`, stages: [1, 2, 3, 4, 5].map((k) => ({ id: `${n}-${k}` })) });
-  const worlds = [world(1), world(2)];
-  let p = emptyProgress();
-  const open = (id) => isUnlocked(worlds, p, id);
-  assert.deepEqual(['1-1', '1-2', '2-1'].map(open), [true, false, false]);
-  p = recordStage(recordStage(p, '1-1', 3), '1-1', 1);
-  assert.equal(p.stages['1-1'], 3);
-  assert.deepEqual(['1-2', '1-3', '2-1'].map(open), [true, false, false]);
-  for (const id of ['1-2', '1-3']) p = recordStage(p, id, 1);
-  assert.equal(open('2-1'), false);
-  p = recordStage(p, '1-4', 1);
-  assert.deepEqual(['1-5', '2-1', '2-2'].map(open), [true, true, false]);
-  const list = worlds.flatMap((w) => w.stages);
-  assert.equal(nextStage(list, p).id, '1-5');
-  assert.equal(nextStage(list.slice(0, 4), p), null);
+test('추천은 최근에 처음 깬 스테이지 다음이고, 뒤가 다 끝났으면 앞에서 고른다', () => {
+  const list = ['1-1', '1-2', '1-3', '2-1', '2-2'].map((id) => ({ id }));
+  const next = (...ids) => nextStage(list, ids.reduce((p, id) => recordStage(p, id, 2), emptyProgress()))?.id ?? null;
+  assert.equal(next(), '1-1');
+  assert.equal(next('1-1'), '1-2');
+  assert.equal(next('2-1'), '2-2', '중간 월드부터 시작해도 1-1로 되돌리지 않는다');
+  assert.equal(next('2-1', '1-1'), '1-2');
+  assert.equal(next('1-1', '2-1', '1-1'), '2-2', '다시 깬 것은 최근으로 치지 않는다');
+  assert.equal(next('2-2'), '1-1');
+  assert.equal(next('사라진-스테이지'), '1-1');
+  assert.equal(next(...list.map((s) => s.id)), null);
+  assert.equal(recordStage(recordStage(emptyProgress(), '1-1', 3), '1-1', 1).stages['1-1'], 3);
 });
 
 test('손상된 진행 데이터는 빈 진행으로 복구한다', () => {
