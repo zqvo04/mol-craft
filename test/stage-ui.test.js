@@ -43,5 +43,5 @@ test('오프라인 셸이 스테이지 코드와 모든 월드 파일을 포함�
   const [worker, worlds] = await Promise.all([source('service-worker.js'), readdir(new URL('src/stages/', root))]);
   const files = ['stage-chem.js', 'stage-engine.js', 'stage-ui.js', 'stage-map.js', 'stage-view.js', 'stages.css', ...worlds.map((f) => `stages/${f}`)];
   for (const file of files) assert.ok(worker.includes(`'./src/${file}'`), file);
-  assert.match(worker, /mol-craft-shell-v6/);
+  assert.match(worker, /mol-craft-shell-v7/);
 });
