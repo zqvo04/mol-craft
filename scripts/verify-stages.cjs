@@ -39,14 +39,16 @@ const server = createServer((req, res) => {
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
     // 모듈 안의 viewer/state는 전역이 아니므로 검증용으로만 노출한다.
-    await page.route('**/src/app.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `${readFileSync(path.join(root, 'src/app.js'), 'utf8')}\nwindow.__probe = { state, viewer };` }));
+    await page.route('**/src/app.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `${readFileSync(path.join(root, 'src/app.js'), 'utf8')}\nwindow.__probe = { state, viewer, shapes: new Set() };
+for (const name of ['addSphere', 'addCylinder']) { const add = viewer[name].bind(viewer); viewer[name] = (spec) => { const s = add(spec); __probe.shapes.add(s); s.spec = spec; return s; }; }
+const remove = viewer.removeShape.bind(viewer); viewer.removeShape = (s) => { __probe.shapes.delete(s); remove(s); };` }));
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.waitForFunction(() => window.__probe && localStorage.getItem('molcraft:last'));
     const before = await page.evaluate(() => localStorage.getItem('molcraft:last'));
 
     const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) }); };
     const card = () => page.textContent('#stage-result');
-    const click = async (atom) => {
+    const aim = async (atom) => {
       const [x, y] = await page.evaluate((i) => {
         const { viewer, state } = window.__probe;
         const at = () => state.mol.atoms.map(({ pos: [px, py, pz] }) => viewer.modelToScreen({ x: px, y: py, z: pz }));
@@ -57,8 +59,13 @@ const server = createServer((req, res) => {
       }, atom);
       await page.mouse.move(x - 3, y);
       await page.mouse.move(x, y);
+    };
+    const click = async (atom, shift = false) => {
+      await aim(atom);
+      if (shift) await page.keyboard.down('Shift');
       await page.mouse.down();
       await page.mouse.up();
+      if (shift) await page.keyboard.up('Shift');
     };
     const pickInList = (atom) => page.evaluate((i) => document.querySelector(`#stage-atoms [data-atom="${i}"]`).click(), atom);
     const slide = (id, value) => page.evaluate(([target, v]) => {
@@ -66,6 +73,61 @@ const server = createServer((req, res) => {
       input.value = v;
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }, [id, value]);
+
+    // 도구 막대의 조작: 남은 선택, 단축키, 미리보기가 다음 조작이나 기본 화면으로 새지 않는다.
+    {
+      const mol = () => page.evaluate(() => { const { atoms, bonds } = window.__probe.state.mol; return { els: atoms.map((a) => a.el).join(''), orders: bonds.map((b) => b.order).join('') }; });
+      const pair = async () => { await page.click('[data-mode="select"]'); await click(0); await click(1, true); };
+      const shapes = () => page.evaluate(() => [...window.__probe.shapes].map((s) => s.spec));
+      await page.click('#stage-open');
+      await page.click('.stage-world:nth-child(7) summary');
+      await page.click('[data-stage="7-6"]');
+      await page.click('#stage-next');
+      const start = await mol();
+      await pair();
+      assert.equal(await page.textContent('#stage-picked'), 'C0 · C1');
+      await page.click('[data-mode="place"]');
+      assert.equal(await page.isVisible('#stage-selection'), false, '조립으로 바꾸면 선택이 남지 않아야 한다');
+      await click(2);
+      assert.equal((await mol()).els.replace(/[^O]/g, ''), 'O', '한 번 누르면 원자 하나만 붙어야 한다');
+      assert.equal((await mol()).orders.replaceAll('1', ''), '2', '앞서 고른 두 원자의 결합은 그대로여야 한다');
+      await page.click('#stage-undo');
+      assert.deepEqual(await mol(), start);
+      await pair();
+      await page.click('[data-op="bond"]');
+      assert.match((await mol()).orders, /3/);
+      assert.equal(await page.textContent('#stage-picked'), 'C0 · C1', '이어서 더 바꿀 수 있게 선택이 남아야 한다');
+      await page.click('#stage-undo');
+      assert.deepEqual(await mol(), start);
+      assert.equal(await page.isVisible('#stage-selection'), false, '되돌리면 선택이 남지 않아야 한다');
+      await page.keyboard.press('1');
+      assert.equal(await page.getAttribute('[data-mode="select"]', 'aria-pressed'), 'true', '이 단계에 없는 원소의 숫자키는 듣지 않아야 한다');
+      await page.keyboard.press('4');
+      assert.equal(await page.getAttribute('[data-tool="O"]', 'aria-pressed'), 'true');
+      await page.click('[data-mode="select"]');
+      await click(0);
+      await page.keyboard.press('Delete');
+      assert.equal((await mol()).els.replace(/H/g, ''), 'C');
+      await page.click('#stage-undo');
+      await page.click('[data-mode="place"]');
+      await aim(2);
+      const preview = await shapes();
+      assert.equal(preview.length, 2, '붙을 자리의 원자와 결합이 보여야 한다');
+      await shot('preview');
+      await click(2);
+      const { x, y, z } = preview[0].center;
+      assert.ok(await page.evaluate((at) => window.__probe.state.mol.atoms.some((a) => a.el === 'O' && a.pos.every((v, k) => Math.abs(v - at[k]) < 1e-6)), [x, y, z]), '미리 본 자리에 그대로 붙어야 한다');
+      await page.click('#stage-undo');
+      await aim(2);
+      assert.equal((await shapes()).length, 2);
+      await page.keyboard.press('4');
+      assert.deepEqual(await shapes(), [], '재료를 바꾸면 미리보기를 지운다');
+      await aim(3);
+      assert.equal((await shapes()).length, 2);
+      await page.evaluate(() => document.getElementById('stage-leave').click()); // 포인터를 옮기지 않아 미리보기가 뜬 채로 나간다.
+      assert.deepEqual(await shapes(), [], '나가면 스테이지 도형이 남지 않아야 한다');
+      await page.click('#stage-map-close');
+    }
 
     for (const id of worlds) {
       const t0 = Date.now();
@@ -86,14 +148,16 @@ const server = createServer((req, res) => {
         await page.click(`${index ? '#stage-body [data-go' : '[data-stage'}="${stage.id}"]`);
         let failedHere = false;
         let clicked = false; // 스테이지의 첫 원자 조작은 진짜 마우스로, 나머지는 목록 버튼으로 한다.
-        const press = async (atom) => { if (clicked) await pickInList(atom); else await click(atom); };
+        const press = async (atom, shift) => { if (clicked) await pickInList(atom); else await click(atom, shift); };
         const perform = async (ops) => {
           for (const [tool, ...rest] of ops) {
             if (tool === 'torsion') await slide('stage-torsion', rest[0]);
             else if (tool === 'mirror') for (const angle of rest) await slide('stage-mirror', angle);
             else {
-              if (tool !== 'pick') await page.click(`#stage-body [data-tool="${tool}"]`);
-              for (const atom of rest) await press(atom);
+              const edit = ['bond', 'flip', 'erase', '+', '-'].includes(tool); // 고른 뒤 선택 바에서 누르는 도구
+              if (tool !== 'pick') await page.click(edit ? '[data-mode="select"]' : `[data-tool="${tool}"]`);
+              for (const [n, atom] of rest.entries()) await press(atom, n > 0);
+              if (edit) await page.click(`[data-op="${tool}"]`);
               clicked = true;
             }
           }
@@ -103,7 +167,7 @@ const server = createServer((req, res) => {
           await shot(`${stage.id}-${k}-${step.kind}`);
           if (step.kind === 'quiz') await page.click(`[data-option="${step.options.findIndex((o) => o.ok)}"]`);
           if (step.kind === 'do') {
-            assert.deepEqual(await page.$$eval('.stage-reread strong', (all) => all.map((x) => x.textContent)), readsFor(stage.steps, k).map((r) => r.title), `${at}: 설명 다시 보기`);
+            assert.deepEqual(await page.$$eval('#stage-reads .learning-card > b', (all) => all.map((x) => x.textContent)), readsFor(stage.steps, k).map((r) => r.title), `${at}: 설명 탭`);
             const runs = step.type === 'collect' ? solutions[at] : [solutions[at]];
             if (!recovered && step.tools) {
               recovered = failedHere = true;

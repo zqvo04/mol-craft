@@ -1,9 +1,10 @@
 /* 학습 스테이지 지도와 플레이어. 데스크톱 전용이라 좁은 화면 규칙은 두지 않는다. */
-#stage-map, #stage-player { --line: color-mix(in srgb, var(--fg) 24%, transparent); }
+#stage-map, #stage-header, #stage-player { --line: color-mix(in srgb, var(--fg) 24%, transparent); }
 #stage-open { min-height: 38px; padding-inline: 20px; color: #fff; background: var(--solid); font-size: 14px; font-weight: 650; }
 #stage-open:hover { background: color-mix(in srgb, var(--solid) 88%, #fff); }
 :is(#stage-map, #stage-player) button { border-color: var(--line); }
-:is(#stage-map, #stage-player) button:disabled { opacity: .45; cursor: not-allowed; }
+#stage-player .inspector-tabs button { border-color: var(--glass-border); }
+:is(#stage-map, #stage-toolbar, #stage-player) button:disabled { opacity: .45; cursor: not-allowed; }
 :is(#stage-map, #stage-player) summary { cursor: pointer; }
 :is(#stage-map, #stage-player) summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
 
@@ -33,14 +34,20 @@
 #stage-map .stage-node.next { color: #fff; background: var(--solid); box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 24%, transparent); }
 .stage-badge { padding: 2px 8px; border-radius: 999px; color: #1c1917; background: #facc15; font-size: 11px; font-weight: 650; }
 
-#stage-player[hidden] { display: none; }
-#stage-player { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 16px 18px; border: 1px solid var(--glass-border); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-md); }
-.stage-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
-#stage-progress { width: 100%; height: 8px; flex-shrink: 0; border: 0; border-radius: 999px; overflow: hidden; appearance: none; background: color-mix(in srgb, var(--fg) 12%, transparent); }
+#stage-title { padding-left: 14px; border-left: 1px solid var(--line); font-size: 15px; font-weight: 600; }
+#stage-progress { width: 150px; margin-left: 6px; height: 8px; flex-shrink: 0; border: 0; border-radius: 999px; overflow: hidden; appearance: none; background: color-mix(in srgb, var(--fg) 12%, transparent); }
 #stage-progress::-webkit-progress-bar { background: transparent; }
 #stage-progress::-webkit-progress-value { background: var(--success); transition: width .25s var(--ease-out); }
 #stage-progress::-moz-progress-bar { background: var(--success); transition: width .25s var(--ease-out); }
-.stage-scroll { flex: 1; min-height: 0; margin: 0 -6px; padding: 0 6px; overflow-y: auto; }
+#stage-leave { min-height: 38px; padding-inline: 20px; font-size: 14px; font-weight: 650; }
+/* 도구를 쓰지 않는 단계에서는 막대를 흐리게 남겨 화면 높이를 지킨다. */
+#stage-toolbar[inert] > * { opacity: .45; }
+#stage-toolbar[inert] button:disabled { opacity: 1; }
+#stage-toolbar :is(.console-label, #stage-material, #stage-picked, #stage-selection button) { font-size: 13px; }
+#stage-note.refused { color: var(--warn-text); font-weight: 600; }
+#stage-toolhint:has(.refused) { background: color-mix(in srgb, var(--accent) 16%, var(--glass-bg)); }
+#stage-player { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.stage-scroll { flex: 1; min-height: 0; margin: 0 -20px; padding: 8px 20px 12px; overflow-y: auto; }
 #stage-body > * { animation: soft-in .18s var(--ease-out); }
 #stage-body h3 { margin: 4px 0 12px; font-size: 17px; line-height: 1.5; word-break: keep-all; outline: none; }
 #stage-body p { margin: 8px 0; line-height: 1.65; }
@@ -48,9 +55,9 @@
 #stage-body input[type="range"] { width: 100%; min-height: 28px; margin: 0; }
 #stage-body details { margin: 10px 0; font-size: 13px; }
 #stage-body .stage-kind { margin: 0; color: var(--primary-text); font-size: 13px; font-weight: 650; }
-.stage-reread { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--fg) 5%, transparent); }
 .stage-source a { color: inherit; }
-.stage-grade { padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; }
+.stage-grade { padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
+.stage-source { font-size: 13px; }
 .stage-options { display: grid; gap: 8px; }
 .stage-options button { min-height: 46px; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.45; text-align: left; }
 #stage-player .stage-options .right { border-color: var(--success); background: color-mix(in srgb, var(--success) 20%, transparent); }
@@ -65,11 +72,9 @@
 .stage-curve path { fill: none; stroke: var(--primary); stroke-width: 3; }
 .stage-curve .compare { stroke: var(--muted-fg); stroke-width: 2; stroke-dasharray: 4 4; }
 .stage-curve circle { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
-.stage-curve .ticks { display: flex; justify-content: space-between; font: 11px/1.4 var(--font-mono); color: var(--muted-fg); }
-.stage-curve figcaption { color: var(--muted-fg); font-size: 12px; }
+.stage-curve .ticks { display: flex; justify-content: space-between; font: 13px/1.4 var(--font-mono); color: var(--muted-fg); }
+.stage-curve figcaption { color: var(--muted-fg); font-size: 13px; }
 .stage-clues { margin: 10px 0; padding: 10px 12px 10px 28px; border: 1px solid var(--line); border-radius: 12px; font-size: 13.5px; line-height: 1.7; }
-#stage-note { color: var(--muted-fg); font-size: 13px; }
-#stage-note.refused { color: var(--fg); padding: 8px 12px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 #stage-readout, #stage-found { font-size: 13.5px; font-weight: 600; }
 #stage-found { word-break: keep-all; }
 .stage-hint { padding: 10px 12px; border-left: 3px solid var(--primary); background: color-mix(in srgb, var(--primary) 9%, transparent); font-size: 13.5px; }
@@ -78,7 +83,7 @@
 .stage-card.past { background: none; border-left-color: var(--line); color: var(--muted-fg); }
 .stage-card p { margin: 6px 0 0; }
 .stage-card ul { margin: 10px 0 0; padding: 8px 0 0 18px; border-top: 1px solid var(--line); font-size: 13px; }
-.stage-actions { display: flex; gap: 6px; }
+.stage-actions { display: flex; gap: 6px; margin-inline: -20px; padding: 10px 20px 4px; border-top: 1px solid var(--border); }
 .stage-actions button { min-height: 42px; padding-inline: 12px; white-space: nowrap; }
 #stage-player :is(#stage-next, .primary) { color: #fff; background: var(--solid); font-weight: 650; }
 #stage-next { flex: 1; }
@@ -88,8 +93,14 @@
 #stage-body .stage-muted { color: var(--muted-fg); font-size: 13px; }
 @keyframes stage-pop { from { transform: scale(.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #stage-body .stage-stars { animation: none; } }
-#stage-player [hidden] { display: none !important; }
+#stage-player [hidden], #stage-selection [hidden], :is(#stage-header, #stage-toolbar, #stage-toolhint, #stage-player, #stage-selection)[hidden] { display: none !important; }
 
-/* 스테이지 중에는 뷰어와 플레이어만 남긴다. */
-body[data-stage="on"] { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 400px; }
-body[data-stage="on"] > :is(#app-header, #toolbar, #toolhint, aside), body[data-stage="on"] :is(#stability, #warnlayer, #legend, #toast) { display: none; }
+/* 스테이지의 네 영역은 기본 화면의 짝과 같은 칸에 겹친다. 짝은 보이지 않게만 해 두어
+   창 너비나 글꼴이 달라져도 칸의 크기가 기본 화면과 같다. */
+body[data-stage="on"] > :is(#app-header, #stage-header) { grid-row: 1; }
+body[data-stage="on"] > :is(#toolbar, #stage-toolbar) { grid-row: 2; }
+body[data-stage="on"] > :is(#toolhint, #stage-toolhint) { grid-row: 3; }
+body[data-stage="on"] > #viewer { grid-area: 4 / 1; }
+body[data-stage="on"] > :is(aside, #stage-player) { grid-area: 4 / 2; }
+body[data-stage="on"] > :is(#app-header, #toolbar, #toolhint, aside) { visibility: hidden; }
+body[data-stage="on"] :is(#stability, #warnlayer, #legend, #toast) { display: none; }

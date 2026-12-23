@@ -56,7 +56,7 @@ export default {
       id: '2-5', title: '고리를 닫다', goal: '고리의 크기에 따라 결합각이 얼마나 눌리는지 본다',
       steps: [
         { kind: 'read', title: '양 끝을 이으면', body: '사슬의 양 끝 탄소에서 수소를 하나씩 떼고 서로 이으면 고리가 됩니다. sp³ 탄소는 109.5° 근처를 좋아하지만 작은 고리에서는 그 각도를 지킬 수 없습니다. 이렇게 각이 눌려 생기는 불안정을 각 스트레인이라고 합니다.', grade: 'rule' },
-        { kind: 'do', type: 'transform', text: '프로페인의 양 끝 탄소를 이어 사이클로프로페인을 만드세요.', start: { smiles: 'CCC' }, tools: ['bond'], goal: { check: 'build', smiles: 'C1CC1' }, readout: 'formula', hint: '결합 도구로 양 끝의 두 탄소를 차례로 누르세요. 필요한 수소는 저절로 떨어집니다.', feedback: '세 탄소가 삼각형을 이루어 C–C–C 각이 60°까지 눌렸습니다. 이웃한 C–H도 모두 가려져 있습니다. 고리 전체의 스트레인은 약 27.5 kcal/mol입니다.', grade: 'fact', source: ['smallRings'], wrong: [{ smiles: 'CC=C', say: '이웃한 탄소를 이어 이중결합이 되었습니다. 서로 떨어진 양 끝 탄소를 이어 보세요.' }] },
+        { kind: 'do', type: 'transform', text: '프로페인의 양 끝 탄소를 이어 사이클로프로페인을 만드세요.', start: { smiles: 'CCC' }, tools: ['bond'], goal: { check: 'build', smiles: 'C1CC1' }, readout: 'formula', hint: '양 끝의 두 탄소를 함께 고르고 ‘결합 만들기’를 누르세요. 필요한 수소는 저절로 떨어집니다.', feedback: '세 탄소가 삼각형을 이루어 C–C–C 각이 60°까지 눌렸습니다. 이웃한 C–H도 모두 가려져 있습니다. 고리 전체의 스트레인은 약 27.5 kcal/mol입니다.', grade: 'fact', source: ['smallRings'], wrong: [{ smiles: 'CC=C', say: '이웃한 탄소를 이어 이중결합이 되었습니다. 서로 떨어진 양 끝 탄소를 이어 보세요.' }] },
         { kind: 'do', type: 'transform', text: '이번에는 펜테인의 양 끝을 이어 사이클로펜테인을 만드세요.', start: { smiles: 'CCCCC' }, tools: ['bond'], goal: { check: 'build', smiles: 'C1CCCC1' }, readout: 'formula', hint: '첫 번째 탄소와 다섯 번째 탄소를 이으세요.', feedback: '오각형의 각은 109.5°와 가까워 훨씬 편합니다. 고리 전체의 스트레인은 약 6.2 kcal/mol로 줄어듭니다. 남은 불편은 주로 가려진 C–H에서 오며, 고리가 살짝 접혀 이를 덜어 냅니다.', grade: 'fact', source: ['smallRings'], wrong: [{ smiles: 'CC1CCC1', say: '탄소 네 개만 고리에 들어가고 하나가 밖에 남았습니다. 양 끝 탄소끼리 이어 보세요.' }, { smiles: 'CCC1CC1', say: '삼각형 고리가 되고 탄소 두 개가 밖에 남았습니다. 양 끝 탄소끼리 이어 보세요.' }] },
         { kind: 'quiz', q: '프로페인이 사이클로프로페인이 되면 수소가 두 개 줄어듭니다. 까닭은?', options: [
           { t: '새 C–C 결합에 양 끝 탄소가 자리를 하나씩 내주므로', ok: true, why: '고리 하나가 생길 때마다 수소가 두 개 줄어, 고리도 불포화도 1로 셉니다.' },
@@ -82,7 +82,7 @@ export default {
       id: '2-7', title: '편한 자리 고르기', goal: '치환기가 더 편한 자리에 CH₃를 놓는다', boss: true,
       steps: [
         { kind: 'read', title: '같은 쪽의 이웃', body: '의자형 고리에서 같은 쪽을 향한 axial 자리 셋은 서로 가깝습니다. 수소보다 큰 원자단이 axial에 서면 나머지 두 axial 수소와 부딪힙니다. 이 부딪힘을 1,3-diaxial 상호작용이라고 합니다.', grade: 'rule' },
-        { kind: 'do', type: 'build', text: '고리의 수소 하나를 CH₃로 바꾸되, CH₃가 더 편한 자리에 놓으세요.', start: { preset: 'cyclohexane_chair' }, tools: ['C', 'erase'], goal: { check: 'ringSubstituent', element: 'C', kind: 'equatorial' }, readout: 'ringMethyl', relax: true, hint: '탄소 도구로 고리 바깥쪽으로 뻗은 equatorial 수소를 직접 누르세요.', feedback: 'equatorial CH₃는 바깥을 향해 axial 수소들과 부딪히지 않습니다. 메틸사이클로헥세인은 CH₃가 equatorial일 때 axial일 때보다 약 1.8 kcal/mol 안정합니다.', grade: 'fact', source: ['methylcyclohexane'] },
+        { kind: 'do', type: 'build', text: '고리의 수소 하나를 CH₃로 바꾸되, CH₃가 더 편한 자리에 놓으세요.', start: { preset: 'cyclohexane_chair' }, tools: ['C', 'erase'], goal: { check: 'ringSubstituent', element: 'C', kind: 'equatorial' }, readout: 'ringMethyl', relax: true, hint: '재료 C로 고리 바깥쪽으로 뻗은 equatorial 수소를 직접 누르세요.', feedback: 'equatorial CH₃는 바깥을 향해 axial 수소들과 부딪히지 않습니다. 메틸사이클로헥세인은 CH₃가 equatorial일 때 axial일 때보다 약 1.8 kcal/mol 안정합니다.', grade: 'fact', source: ['methylcyclohexane'] },
         { kind: 'quiz', q: '고리 위쪽을 향한 axial CH₃가 있습니다. 고리가 뒤집히면?', options: [
           { t: '위쪽을 향한 equatorial이 된다', ok: true, why: 'axial과 equatorial만 바뀌고 위아래는 그대로입니다.' },
           { t: '아래쪽을 향한 axial이 된다', why: '고리 뒤집기에서 axial은 반드시 equatorial이 됩니다. 위아래는 바뀌지 않습니다.' },

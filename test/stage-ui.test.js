@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
+import { consoleHtml, hintText } from '../src/stage-view.js';
 
 const root = new URL('..', import.meta.url);
 const source = (relative) => readFile(new URL(relative, root), 'utf8');
@@ -8,6 +9,7 @@ const source = (relative) => readFile(new URL(relative, root), 'utf8');
 test('스테이지 화면이 쓰는 고정 id가 마크업에 모두 있다', async () => {
   const [html, ui, map] = await Promise.all([source('index.html'), source('src/stage-ui.js'), source('src/stage-map.js')]);
   const fixed = ['stage-open', 'stage-map', 'stage-map-close', 'stage-total', 'stage-worlds', 'stage-player',
+    'stage-header', 'stage-toolbar', 'stage-toolhint', 'stage-selection', 'stage-note', 'stage-reads',
     'stage-title', 'stage-leave', 'stage-progress', 'stage-body', 'stage-result', 'stage-hint', 'stage-undo', 'stage-reset', 'stage-next'];
   for (const id of fixed) {
     assert.match(html, new RegExp(`id="${id}"`), id);
@@ -15,8 +17,24 @@ test('스테이지 화면이 쓰는 고정 id가 마크업에 모두 있다', as
   }
   assert.match(html, /href="src\/stages\.css"/);
   // 엔진의 안내 문장이 이 두 버튼 이름으로 부른다.
-  assert.match(html, /id="stage-undo"[^>]*>되돌리기</);
+  assert.match(html, /id="stage-undo"[^>]* aria-label="되돌리기"/);
   assert.match(html, /id="stage-reset"[^>]*>처음부터</);
+});
+
+test('도구 막대는 단계에 허용된 재료만 보이고 안내는 상태를 따른다', () => {
+  const html = consoleHtml(['benzene', 'C', 'O', 'bond', 'erase']);
+  assert.deepEqual([...html.matchAll(/data-tool="([^"]+)"/g)].map((m) => m[1]), ['C', 'O', 'benzene']);
+  assert.equal(consoleHtml(['bond', '+', 'erase']), '');
+  assert.doesNotMatch(consoleHtml(['C']), /구조 단위/);
+  assert.match(hintText({ mode: 'place', tool: 'O' }, { tools: ['O'] }), /조립.*O/);
+  assert.match(hintText({ mode: 'select' }, { tools: ['bond'] }), /선택 바/);
+  assert.match(hintText({ mode: 'view' }, { kind: 'quiz' }), /도구를 쓰지 않습니다/);
+});
+
+test('문제와 힌트는 없어진 도구 이름을 부르지 않는다', async () => {
+  for (const file of await readdir(new URL('src/stages/', root))) {
+    assert.doesNotMatch(await source(`src/stages/${file}`), /(결합|뒤집기|지우기|\+|−\)?) 도구|지우기로/, file);
+  }
 });
 
 test('조립은 데스크톱 전용이라 모바일 헤더 규칙이 진입 버튼을 숨긴다', async () => {
