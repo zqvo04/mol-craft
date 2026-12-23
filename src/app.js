@@ -17,6 +17,7 @@ import { amideSites, compareStructuralIsomerCandidate, electrostaticContacts, fo
 import { createMenuSelect } from './menu-select.js';
 import { initStages } from './stage-ui.js';
 import { cipLabels } from './stage-engine.js';
+import { applyOp } from './stage-chem.js';
 
 const ELEMENTS = ['H', 'C', 'N', 'O', 'F', 'S', 'P', 'Cl', 'Si', 'B', 'Br', 'I'];
 
@@ -239,7 +240,7 @@ function render() {
   // 선택 표시는 원자를 덮는 반투명 구가 아니라 원자 위에 뜨는 순서 배지다 — 구는 원소 색과
   // 모양을 가렸고, 무엇보다 "몇 번째로 고른 원자인지"를 보여주지 못했다(이면각은 순서가
   // 의미를 갖는다: i-j-k-l).
-  state.selection.forEach((i, order) => {
+  (stageSession?.decor.marks ?? state.selection).forEach((i, order) => {
     const p = state.mol.atoms[i].pos;
     overlayLabels.push(viewer.addLabel(String(order + 1), {
       position: { x: p[0], y: p[1] + ATOM_RADIUS + 0.30, z: p[2] },
@@ -1887,9 +1888,13 @@ document.addEventListener('keydown', (ev) => {
     if (ev.shiftKey) heldKeys.add('shift'); else heldKeys.delete('shift');
     return;
   }
-  // 스테이지에서는 카메라와 되돌리기만 남긴다. 원소·삭제·복제 단축키는 목표를 우회할 수 있다.
+  // 스테이지에서는 카메라, 되돌리기, 이 단계에 허용된 원소와 삭제만 남긴다. 나머지는 목표를 우회할 수 있다.
   if (stageSession) {
-    if (!(ev.ctrlKey || ev.metaKey)) return;
+    if (!(ev.ctrlKey || ev.metaKey)) {
+      if (/^[1-9]$/.test(ev.key)) stageSession.arm(ELEMENTS[Number(ev.key) - 1]);
+      if (ev.key === 'Delete') stageSession.erase();
+      return;
+    }
     if (['a', 'd', 'y', 'z'].includes(k)) ev.preventDefault(); // 브라우저의 전체 선택·북마크도 막는다.
     if (k === 'z' && !ev.shiftKey) stageSession.undo();
     return;
@@ -2083,19 +2088,32 @@ initCatalog();
 
 // ---- 학습 스테이지 연결 -----------------------------------------------------
 // stage-ui.js는 이 host를 통해서만 뷰어·분자를 만진다. 조립 규칙은 stage-chem.applyOp이 맡는다.
-let stageHoverShapes = [];
-function stageHover(atoms) {
-  for (const s of stageHoverShapes) viewer.removeShape(s);
-  stageHoverShapes = atoms.map((i) => {
-    const [x, y, z] = state.mol.atoms[i].pos;
-    return viewer.addSphere({ center: { x, y, z }, radius: 0.46, color: '#facc15', opacity: 0.35 });
-  });
+let stagePreviewShapes = [];
+// el이 원소면 복사본에 실제 조작을 적용해 새 원자가 놓일 자리를 보이고, 아니면 가리킨 원자만 강조한다.
+function stagePreview(atoms, el) {
+  for (const s of stagePreviewShapes) viewer.removeShape(s);
+  const sphere = ([x, y, z], radius, color, opacity) => viewer.addSphere({ center: { x, y, z }, radius, color, opacity });
+  const spots = atoms.map((i) => state.mol.atoms[i].pos);
+  if (!el || !atoms.length) {
+    stagePreviewShapes = spots.map((pos) => sphere(pos, 0.46, '#facc15', 0.35));
+    return;
+  }
+  const after = { ...state.mol }; // applyOp은 원자·결합 목록을 새로 만들어 갈아 끼우므로 얕은 복사면 된다.
+  if (!applyOp(after, el, atoms[0]).ok) { stagePreviewShapes = [sphere(spots[0], 0.46, '#dc2626', 0.35)]; return; }
+  const stays = (a) => state.mol.atoms.some((b) => b.el === a.el && b.pos.every((v, k) => v === a.pos[k]));
+  const added = after.atoms.findIndex((a) => a.el === el && !stays(a));
+  const from = after.atoms[neighbors(after, added).find((n) => stays(after.atoms[n]))].pos;
+  const [start, end] = [from, after.atoms[added].pos].map(([x, y, z]) => ({ x, y, z }));
+  stagePreviewShapes = [
+    sphere(after.atoms[added].pos, 0.34, '#22c55e', 0.6),
+    viewer.addCylinder({ start, end, radius: 0.16, color: '#22c55e', opacity: 0.6 }),
+  ];
 }
 
 function drawStageDecor() {
   const { companion, labels, marks = [] } = stageSession.decor;
   const { atoms, bonds } = state.mol;
-  stageHover([]); // 조작 뒤에는 원자 번호와 좌표가 달라져 있을 수 있다.
+  stagePreview([]); // 조작 뒤에는 원자 번호와 좌표가 달라져 있을 수 있다.
   // XYZ에는 결합 정보가 없어 모든 결합이 한 줄로 보인다. 스테이지에서는 차수가 곧 결과라 그대로 그린다.
   const drawn = viewer.getModel().selectedAtoms({});
   for (const a of drawn) Object.assign(a, { bonds: [], bondOrder: [] });
@@ -2155,7 +2173,7 @@ initStages({
   },
   end() {
     const { saved, view, arrived } = stageSession;
-    stageHover([]);
+    stagePreview([]);
     stageSession = null;
     delete document.body.dataset.stage;
     Object.assign(state, saved, { flat: false });
@@ -2188,7 +2206,7 @@ initStages({
     const bond = hit === -1 && withBonds ? pickBond(ev.pageX, ev.pageY) : null;
     return hit !== -1 ? [hit] : bond ? [bond.i, bond.j] : [];
   },
-  hover(atoms) { stageHover(atoms); viewer.render(); },
+  preview(atoms, el) { stagePreview(atoms, el); viewer.render(); },
   reorient(positions) {
     positions.forEach((pos, i) => { state.mol.atoms[i].pos = pos; });
     viewer.setView([0, 0, 0, viewer.getView()[3], 0, 0, 0, 1]);

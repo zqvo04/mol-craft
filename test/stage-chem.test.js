@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseSmiles, fromSmiles, applyOp, sameMolecule, stereoMatches, setStereo, diagnose,
+  difference,
 } from '../src/stage-chem.js';
 import { createMolecule, addAtom, neighbors, bondBetween, findRings, atomCharge } from '../src/model.js';
 import { distance, dihedralDeg } from '../src/geom.js';
@@ -432,4 +433,24 @@ test('flip: 고리 밖 C=C가 아니면 거절', () => {
   assertRefused(fromSmiles('CC=CC'), 'flip', 0, 3);
   assertRefused(fromSmiles('CC=CC'), 'flip', 1);
   assertRefused(fromSmiles('CC=O'), 'flip', 1, 2);
+});
+
+test('difference는 첫 번째로 다른 점의 종류를 diagnose와 같은 문장에 붙여 돌려준다', () => {
+  const cases = [
+    ['element', 'CCC', { smiles: 'CCCBr' }],
+    ['charge', 'N', { smiles: '[NH4+]' }],
+    ['hydrogen', 'C=C', { smiles: 'CC' }],
+    ['bond', 'C1CC1', { smiles: 'C=CC' }],
+    ['link', 'CCCO', { smiles: 'CC(O)C' }],
+    ['stereo', 'CC=CC', { smiles: 'CC=CC', ez: 'Z' }],
+  ];
+  for (const [kind, smiles, goal] of cases) {
+    const mol = kind === 'stereo' ? setStereo(fromSmiles(smiles), { ez: 'E' }) : fromSmiles(smiles);
+    const found = difference(mol, goal);
+    assert.equal(found.kind, kind);
+    assert.ok(found.text);
+    assert.equal(diagnose(mol, goal), found.text);
+  }
+  assert.equal(difference(fromSmiles('CCO'), { smiles: 'OCC' }), null);
+  assert.equal(diagnose(fromSmiles('CCO'), { smiles: 'OCC' }), '');
 });

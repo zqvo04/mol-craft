@@ -536,14 +536,19 @@ function stereoDifference(mol, goal) {
   return '';
 }
 
-// 첫 번째로 다른 점을 알려 준다. 목표와 같으면 빈 문자열.
-export function diagnose(mol, goal) {
-  if (sameMolecule(mol, goal.smiles)) return stereoDifference(mol, goal);
+// 첫 번째로 다른 점과 그 종류를 알려 준다. 목표와 같으면 null. 종류는 낮은 난이도 피드백에 쓴다.
+export function difference(mol, goal) {
+  const of = (kind, text) => (text ? { kind, text } : null);
+  if (sameMolecule(mol, goal.smiles)) return of('stereo', stereoDifference(mol, goal));
   const now = heavyGraph(mol, markAromatic);
   const target = targetGraph(goal.smiles, markAromatic);
   const elements = firstDifference(now.atoms.map((a) => a.el), target.atoms.map((a) => a.el), ELEMENT_ORDER);
-  if (elements) return lackOrExcess(josa(NAME[elements.key], '이', '가'), elements.delta);
+  if (elements) return of('element', lackOrExcess(josa(NAME[elements.key], '이', '가'), elements.delta));
   const orders = () => firstDifference(now.orders, target.orders, [3, 2, 1.5, 1]);
-  return chargeDifference(now, target) ?? hydrogenDifference(now, target)
-    ?? (orders() ? lackOrExcess(josa(BOND_NAME[orders().key], '이', '가'), orders().delta) : linkDifference(now, target));
+  return of('charge', chargeDifference(now, target)) ?? of('hydrogen', hydrogenDifference(now, target))
+    ?? (orders() ? of('bond', lackOrExcess(josa(BOND_NAME[orders().key], '이', '가'), orders().delta))
+      : of('link', linkDifference(now, target)));
 }
+
+// 첫 번째로 다른 점을 알려 준다. 목표와 같으면 빈 문자열.
+export const diagnose = (mol, goal) => difference(mol, goal)?.text ?? '';

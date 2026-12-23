@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mol-craft-shell-v7';
+const CACHE_NAME = 'mol-craft-shell-v8';
 const APP_SHELL = [
   './', './index.html', './about.html', './offline.html', './manifest.webmanifest', './icons/mol-craft-icon.svg',
   './vendor/3Dmol-3.0.0.min.js', './src/boot.js', './src/theme.js', './src/config.js', './src/molecules.catalog.json',

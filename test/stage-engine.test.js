@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  cipLabels, cluesFor, emptyProgress, evaluate, loadStart, mirrorOverlay, nextStage, orientAway,
+  cipLabels, cluesFor, emptyProgress, evaluate, hintsOf, loadStart, readoutFor, mirrorOverlay, nextStage, orientAway,
   overlapCount, parseProgress, readsFor, recordStage, resultFacts, starsFor,
 } from '../src/stage-engine.js';
 import { applyOp } from '../src/stage-chem.js';
-import { setDihedral } from '../src/model.js';
+import { bondBetween, setDihedral } from '../src/model.js';
 import { assignRS, axialEquatorialLabels } from '../src/learning.js';
 import { sub, unit } from '../src/geom.js';
 
@@ -129,6 +129,15 @@ test('pickRing·ringSubstituent: axial과 equatorial을 구분해 안내한다',
   assert.equal(run(pick, mol, { selection: [axial] }).ok, true);
   assert.match(run(pick, mol, { selection: [equatorial] }).message, /equatorial 자리입니다/);
   assert.match(run(pick, mol, { selection: [0] }).message, /고리를 이루는 탄소/);
+  // 2지선다라서 3단계부터는 찾는 자리를 말하지 않는다. 오답 두 번째(tries 1)가 문제 문장을 보여 주는 때다.
+  for (const level of [undefined, 1, 2, 3, 4]) {
+    const { message } = run(pick, mol, { selection: [equatorial], level, tries: 1 });
+    if (level === 4) assert.equal(message, '아직 조건에 맞지 않습니다.');
+    else {
+      assert.match(message, /고른 자리는 equatorial 자리입니다/, `level ${level}`);
+      assert.equal(message.includes('찾는 것은 axial'), level !== 3, `level ${level}`);
+    }
+  }
   const step = { goal: { check: 'ringSubstituent', element: 'C', kind: 'equatorial' } };
   assert.match(run(step, mol).message, /아직/);
   const on = (...ops) => { const m = loadStart({ preset: 'cyclohexane_chair' }); ops.forEach(([el, h]) => applyOp(m, el, h)); return run(step, m); };
@@ -205,4 +214,155 @@ test('최하위 원자단을 뒤로 돌려도 R/S가 유지되고 -z를 향한�
   assert.equal(assignRS(mol, 1).configuration, 'R');
   assert.ok(unit(sub(mol.atoms[low.atom].pos, mol.atoms[1].pos))[2] < -0.999);
   assert.deepEqual(cipLabels(loadStart({ smiles: 'C' })), []);
+});
+
+// ---- 난이도 단계 --------------------------------------------------------------
+
+// [level, tries, 기대 문장]. level이 없으면 지금처럼 동작한다.
+const expect = (step, mol, rows, extra = {}) => {
+  for (const [level, tries, message] of rows) {
+    assert.equal(run(step, mol, { ...extra, level, tries }).message, message, `level ${level}, tries ${tries}`);
+  }
+};
+
+test('단계별 build: 종류 → 자세히, 3단계는 준비된 설명, 4단계는 맞지 않는다고만', () => {
+  const step = { goal: { check: 'build', smiles: 'CC(Br)C' }, wrong: [{ smiles: 'CCCBr', say: '끝에 붙었습니다.' }] };
+  const hidden = '아직 목표와 다릅니다. 문제의 조건을 처음부터 하나씩 맞춰 보세요.';
+  const known = loadStart({ smiles: 'CCCBr' });
+  const kind = '원자가 이어진 순서가 다릅니다.';
+  expect(step, known, [
+    [undefined, undefined, '끝에 붙었습니다.'], [1, 0, '끝에 붙었습니다.'],
+    [2, undefined, kind], [2, 0, kind], [2, 1, '끝에 붙었습니다.'],
+    [3, 0, kind], [3, 1, '끝에 붙었습니다.'],
+    [4, 0, hidden], [4, 2, hidden],
+  ]);
+  const unknown = loadStart({ smiles: 'CCC' });
+  const detail = run(step, unknown).message;
+  assert.match(detail, /브로민이 1개 부족/);
+  const element = '원소의 종류나 개수가 다릅니다.';
+  expect(step, unknown, [[1, 0, detail], [2, 0, element], [2, 1, detail], [3, 0, element], [3, 1, element], [4, 0, hidden]]);
+  assert.deepEqual(run(step, loadStart({ smiles: 'CC(Br)C' }), { level: 4 }), { ok: true, message: '잘했습니다.' });
+});
+
+test('단계별 build: 종류 문장 여섯 가지', () => {
+  const cases = [
+    ['CCC', 'CCCBr', '원소의 종류나 개수가 다릅니다.'],
+    ['N', '[NH4+]', '전하가 다릅니다.'],
+    ['C=C', 'CC', '수소의 수가 다릅니다.'],
+    ['C1CC1', 'C=CC', '결합의 종류가 다릅니다.'],
+    ['CCCO', 'CC(O)C', '원자가 이어진 순서가 다릅니다.'],
+  ];
+  for (const [made, smiles, text] of cases) expect({ goal: { check: 'build', smiles } }, loadStart({ smiles: made }), [[2, 0, text]]);
+  expect({ goal: { check: 'build', smiles: 'CC=CC', ez: 'Z' } }, loadStart({ smiles: 'CC=CC', ez: 'E' }),
+    [[2, 0, '연결은 맞지만 입체 배열이 다릅니다.']]);
+});
+
+test('단계별 collect: 오답', () => {
+  const step = {
+    goal: { check: 'collect', items: [{ smiles: 'CCCC', name: '뷰테인' }, { smiles: 'CC(C)C', name: '아이소뷰테인' }] },
+    wrong: [{ smiles: 'CCC', say: '하나 모자랍니다.' }, { smiles: 'C1CCC1', say: '고리입니다.' }],
+  };
+  const hidden = '찾는 분자가 아닙니다. 문제의 조건을 다시 보세요.';
+  const formula = '분자식이 조건과 다릅니다.';
+  expect(step, loadStart({ smiles: 'CCC' }), [
+    [undefined, undefined, '하나 모자랍니다.'], [1, 0, '하나 모자랍니다.'],
+    [2, 0, formula], [2, 1, '하나 모자랍니다.'], [3, 0, formula], [3, 1, '하나 모자랍니다.'], [4, 1, hidden],
+  ]);
+  const ethane = loadStart({ smiles: 'CC' });
+  const detail = run(step, ethane).message;
+  assert.match(detail, /C₂H₆.*C₄H₁₀/);
+  expect(step, ethane, [[2, 0, formula], [2, 1, detail], [3, 0, formula], [3, 1, formula], [4, 0, hidden]]);
+  const same = { goal: { check: 'collect', items: [{ smiles: 'C=CCC', name: '1-뷰텐' }] } };
+  const ring = loadStart({ smiles: 'C1CCC1' });
+  const close = run(same, ring).message;
+  const other = '찾는 분자가 아닙니다.';
+  expect(same, ring, [[1, 0, close], [2, 0, other], [2, 1, close], [3, 0, other], [3, 1, other], [4, 0, hidden]]);
+});
+
+test('단계별 collect: 새로 찾음·이미 찾음은 3·4단계에서 남은 수를 감춘다', () => {
+  const step = { goal: { check: 'collect', items: [{ smiles: 'CCCC', name: '뷰테인' }, { smiles: 'CC(C)C', name: '아이소뷰테인' }] } };
+  const butane = loadStart({ smiles: 'CCCC' });
+  for (const level of [undefined, 1, 2]) {
+    assert.match(run(step, butane, { level }).message, /1\/2/);
+    assert.match(run(step, butane, { level, found: ['뷰테인'] }).message, /남은 1개/);
+  }
+  for (const level of [3, 4]) {
+    assert.deepEqual(run(step, butane, { level }), { ok: false, found: '뷰테인', message: '새로 찾았습니다: 뷰테인. 아직 더 있습니다.' });
+    assert.deepEqual(run(step, butane, { level, found: ['뷰테인'] }), { ok: false, repeat: true, message: '이미 찾은 분자입니다(뷰테인).' });
+    assert.deepEqual(run(step, loadStart({ smiles: 'CC(C)C' }), { level, found: ['뷰테인'] }),
+      { ok: true, found: '아이소뷰테인', message: '잘했습니다.' });
+  }
+});
+
+test('단계별 나머지 검사: 조건에 맞지 않는다고만 하다가 2·3단계는 두 번째부터 자세히 말한다', () => {
+  const mol = loadStart({ smiles: 'CCBr' });
+  const step = { goal: { check: 'pick', atoms: [1] }, wrong: [{ atoms: [0], say: 'Br에서 먼 탄소입니다.' }] };
+  const vague = '아직 조건에 맞지 않습니다.';
+  expect(step, mol, [
+    [1, 0, 'Br에서 먼 탄소입니다.'], [2, 0, vague], [2, 1, 'Br에서 먼 탄소입니다.'],
+    [3, 0, vague], [3, 1, 'Br에서 먼 탄소입니다.'], [4, 0, vague], [4, 3, vague],
+  ], { selection: [0] });
+  const detail = run(step, mol, { selection: [2] }).message;
+  assert.match(detail, /브로민/);
+  expect(step, mol, [[2, 0, vague], [2, 1, detail], [3, 1, detail], [4, 1, vague]], { selection: [2] });
+});
+
+test('사용법을 알려 주는 문장은 4단계에서도 그대로 보여 준다', () => {
+  const chair = loadStart({ preset: 'cyclohexane_chair' });
+  const opened = loadStart({ preset: 'cyclohexane_chair' });
+  applyOp(opened, 'erase', 0);
+  const pick = { goal: { check: 'pick', atoms: [1] } };
+  const pickRing = { goal: { check: 'pickRing', kind: 'axial' } };
+  const substituent = { goal: { check: 'ringSubstituent', element: 'C', kind: 'equatorial' } };
+  const overlap = { goal: { check: 'overlap', min: 5 } };
+  for (const [step, mol, pattern] of [
+    [pick, chair, /원자를 하나만/], [pickRing, chair, /수소를 하나만/], [pickRing, opened, /고리가 끊어졌습니다/],
+    [substituent, opened, /고리가 끊어졌습니다/], [substituent, chair, /아직 탄소가 붙지 않았습니다/], [overlap, chair, /거울상을 돌려/],
+  ]) {
+    const selection = step === pickRing && mol === opened ? [0] : [];
+    assert.match(run(step, mol, { level: 4, selection }).message, pattern);
+    assert.match(run(step, mol, { level: 2, selection }).message, pattern);
+  }
+});
+
+test('고리 탄소를 고른 것은 어느 단계에서나 수소를 고르라고 알려 준다', () => {
+  const chair = loadStart({ preset: 'cyclohexane_chair' });
+  const step = { goal: { check: 'pickRing', kind: 'axial' } };
+  for (const level of [undefined, 1, 2, 3, 4]) {
+    assert.match(run(step, chair, { level, selection: [0] }).message, /그 탄소에 붙은 수소/, `level ${level}`);
+  }
+});
+
+test('ringSubstituent.smiles는 치환기 전체의 구조까지 본다', () => {
+  const step = { goal: { check: 'ringSubstituent', element: 'C', kind: 'equatorial', smiles: 'CC(C)(C)C1CCCCC1' } };
+  const build = (kind, methyls) => {
+    const mol = loadStart({ preset: 'cyclohexane_chair' });
+    const site = axialEquatorialLabels(mol).find((l) => l.kind === kind);
+    assert.equal(applyOp(mol, 'C', site.substituent).ok, true);
+    const carbon = mol.atoms.length - 1 - [...mol.atoms].reverse().findIndex((a) => a.el === 'C');
+    for (let n = 0; n < methyls; n += 1) {
+      const hydrogen = mol.atoms.findIndex((a, i) => a.el === 'H' && bondBetween(mol, i, carbon));
+      assert.equal(applyOp(mol, 'C', hydrogen).ok, true);
+    }
+    return mol;
+  };
+  const methyl = run(step, build('equatorial', 0));
+  assert.equal(methyl.ok, false);
+  assert.match(methyl.message, /탄소가 3개 부족/);
+  assert.equal(run(step, build('equatorial', 3)).ok, true);
+  assert.match(run(step, build('axial', 3)).message, /axial 자리/);
+});
+
+test('hintsOf는 힌트를 언제나 배열로 돌려준다', () => {
+  assert.deepEqual(hintsOf({ hint: '방향' }), ['방향']);
+  assert.deepEqual(hintsOf({ hint: ['방향', '방법'] }), ['방향', '방법']);
+  assert.deepEqual(hintsOf({}), []);
+});
+
+test('readoutFor: 3단계는 분자식만, 4단계는 읽기값을 숨긴다', () => {
+  const step = { readout: 'domains', tools: ['C'] };
+  for (const level of [undefined, 1, 2]) assert.equal(readoutFor(step, level), 'domains');
+  assert.equal(readoutFor(step, 3), 'formula');
+  assert.equal(readoutFor({ readout: 'angle' }, 3), undefined);
+  assert.equal(readoutFor(step, 4), undefined);
 });

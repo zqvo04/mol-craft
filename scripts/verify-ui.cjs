@@ -1,4 +1,4 @@
-// 화면 계약 검사: 스테이지 버튼 위치, 잠금 없는 지도, 글자 크기, 대비, 동작 줄이기.
+// 화면 계약 검사: 스테이지와 기본 화면의 배치 일치, 스테이지 버튼 위치, 잠금 없는 지도, 글자 크기, 대비, 동작 줄이기.
 // 실행: NODE_PATH=$(npm root -g) node scripts/verify-ui.cjs [스크린샷 폴더]
 const assert = require('node:assert/strict');
 const http = require('node:http');
@@ -77,6 +77,31 @@ const readText = (scope) => {
     }
   }));
 
+  // 스테이지는 기본 화면과 같은 자리·같은 크기로 겹쳐 놓인다. 단계가 바뀌어도 뷰어는 움직이지 않는다.
+  const BASE = ['#app-header', '#toolbar', '#toolhint', '#viewer', 'body > aside'];
+  const STAGE = ['#stage-header', '#stage-toolbar', '#stage-toolhint', '#viewer', '#stage-player'];
+  const layouts = [1024, 1440].map((width) => open({ viewport: { width, height: 850 } }, async (page) => {
+    const boxes = (ids) => page.evaluate((all) => all.map((id) => { const r = document.querySelector(id)?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height] : id; }), ids);
+    const same = (now, want, at) => now.forEach((box, i) => assert.ok(Array.isArray(box) && box.every((v, k) => Math.abs(v - want[i][k]) <= 1), `${width}px ${at}: ${STAGE[i]} ${box} ≠ ${want[i]}`));
+    const base = await boxes(BASE);
+    await page.click('#stage-open');
+    await page.click('[data-stage="1-3"]');
+    const next = () => page.click('#stage-next');
+    const steps = [['설명', next], ['조립 1', async () => {
+      await page.evaluate(() => { for (const atom of [0, 1]) document.querySelector(`#stage-atoms [data-atom="${atom}"]`).click(); });
+      same(await boxes(STAGE), base, '원자 둘 선택');
+      await page.click('[data-op="bond"]'); await next(); await next();
+    }], ['조립 2', async () => {
+      await page.evaluate(() => { for (const atom of [0, 1]) document.querySelector(`#stage-atoms [data-atom="${atom}"]`).click(); });
+      await page.click('[data-op="bond"]'); await page.click('[data-op="bond"]'); await next(); await next();
+    }], ['확인 문제', async () => { await page.click('[data-option="0"]'); await next(); }], ['끝', () => {}]];
+    for (const [at, run] of steps) { same(await boxes(STAGE), base, at); await run(); }
+    await page.click('#stage-leave');
+    await page.click('#stage-map-close');
+    same(await boxes(BASE), base, '나간 뒤');
+    assert.equal(await page.isVisible('#stage-header'), false);
+  }));
+
   const themes = ['light', 'dark'].map((colorScheme) => open({ colorScheme }, async (page) => {
     await page.click('#level-toggle');
     await settle(page);
@@ -107,8 +132,24 @@ const readText = (scope) => {
     await page.click('[data-stage="5-3"]');
     await settle(page);
     assert.match(await page.textContent('#stage-title'), /^5-3 /, '중간 스테이지부터 시작할 수 있어야 한다');
-    await readable(page, '#stage-player', `${colorScheme} 플레이어`);
-    await shot(page, `stage-${colorScheme}`);
+    const stageText = async (name) => {
+      await settle(page);
+      const texts = await readable(page, '#stage-header, #stage-toolbar, #stage-toolhint, #stage-player', `${colorScheme} 스테이지 ${name}`);
+      assert.deepEqual(texts.filter((t) => t.size < 13), [], `스테이지 ${name}: 13px 미만 글자`);
+      await shot(page, `stage-${colorScheme}-${name}`);
+    };
+    await stageText('설명');
+    await page.click('#stage-next');
+    await stageText('조립');
+    await page.click('[data-stage-tab="reads"]');
+    await stageText('설명 탭');
+    await page.click('[data-stage-tab="mission"]');
+    await page.click('#stage-body summary');
+    await page.click('[data-mode="select"]');
+    await page.click('#stage-atoms [data-atom="0"]');
+    await stageText('선택');
+    await page.click('#stage-next');
+    await stageText('결과');
     await page.click('#stage-leave');
     // 닫히는 동안 바로 다시 눌러도 정상 상태로 끝난다.
     for (let i = 0; i < 4; i++) { await page.click('#stage-map-close'); await page.click('#stage-open'); }
@@ -139,7 +180,7 @@ const readText = (scope) => {
     await shot(page, 'phone-learning');
   });
 
-  const results = await Promise.allSettled([...headers, ...themes, calm, phone]);
+  const results = await Promise.allSettled([...headers, ...layouts, ...themes, calm, phone]);
   await browser.close();
   server.close();
   const failed = results.filter((r) => r.status === 'rejected');

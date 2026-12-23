@@ -1,19 +1,21 @@
 import { STAGES, WORLDS } from './stages/index.js';
 import {
-  cipLabels, evaluate, loadStart, mirrorOverlay, orientAway, overlapCount,
-  parseProgress, PROGRESS_KEY, readsFor, recordStage, resultFacts, starsFor,
+  cipLabels, evaluate, hintsOf, loadStart, mirrorOverlay, orientAway, overlapCount,
+  parseProgress, PROGRESS_KEY, readoutFor, readsFor, recordStage, resultFacts, starsFor,
 } from './stage-engine.js';
 import { applyOp } from './stage-chem.js';
-import { isConquered, renderMap, starText } from './stage-map.js';
-import { atomName, badge, BODY, heading, moveDot, PAIR_TOOLS, READOUT, toolText } from './stage-view.js';
-import { measure, neighbors, setDihedral } from './model.js';
+import { isConquered, levelDots, renderMap, starText } from './stage-map.js';
+import { atomName, badge, BODY, consoleHtml, heading, hintText, isMaterial, isRing, materialName, moveDot, READOUT, readsHtml } from './stage-view.js';
+import { atomCharge, bondBetween, measure, neighbors, setDihedral } from './model.js';
 import { minimize } from './uff.js';
 
 const $ = (id) => document.getElementById(id);
 
 export function initStages(host) {
-  const [map, player, card, nextButton] = ['stage-map', 'stage-player', 'stage-result', 'stage-next'].map($);
-  // { stage, index, mistakes, solved, failed, tried, tool, picked, undo, origin, scene, found, visited, companion, angle, best }
+  const [map, toolbar, card, nextButton] = ['stage-map', 'stage-toolbar', 'stage-result', 'stage-next'].map($);
+  const screen = ['stage-header', 'stage-toolbar', 'stage-toolhint', 'stage-player'].map($);
+  // mode는 도구 막대의 상태(view·place·select), tool은 조립 재료다.
+  // { stage, index, mistakes, solved, failed, tried, tries, hints, mode, tool, picked, undo, origin, scene, found, visited, companion, angle, best }
   let run = null;
 
   let unsaved = null; // 저장이 막힌 브라우저에서도 창을 닫기 전까지는 진행이 이어지게 한다.
@@ -37,25 +39,34 @@ export function initStages(host) {
   function start(id) {
     map.close();
     if (!run) {
-      player.hidden = false;
-      host.begin({ onRender: sync, onClick, undo });
+      for (const el of screen) el.hidden = false;
+      host.begin({ onRender: sync, onClick, undo, arm: (el) => { if (touchable() && step().tools?.includes(el)) arm('place', el); }, erase });
     }
     run = { stage: STAGES.find((s) => s.id === id), index: -1, mistakes: 0 };
+    const { level } = run.stage;
+    $('stage-level').hidden = !level;
+    if (level) {
+      $('stage-level').textContent = levelDots(level);
+      $('stage-level').setAttribute('aria-label', `난이도 ${level}/4`);
+    }
     advance();
   }
 
   function leave() {
     const { world } = run.stage;
     run = null;
-    player.hidden = true;
+    for (const el of screen) el.hidden = true;
     host.end();
     openMap(world.id);
   }
 
   function advance() {
     run.index += 1;
-    Object.assign(run, { solved: false, failed: false, tried: null, picked: [], undo: [], found: [], visited: [], companion: null, best: 0, tool: step()?.tools?.[0] });
+    const tool = step()?.tools?.find(isMaterial);
+    const mode = tool ? 'place' : step()?.tools || step()?.type === 'pick' ? 'select' : 'view';
+    Object.assign(run, { solved: false, failed: false, tried: null, tries: 0, hints: 0, picked: [], undo: [], found: [], visited: [], companion: null, best: 0, mode, tool });
     clearCard();
+    showTab('mission');
     if (!step()) { finish(); return; }
     const { steps } = run.stage;
     // 설명을 읽는 동안에도 곧 만질 분자를 보여 준다.
@@ -78,13 +89,13 @@ export function initStages(host) {
     run.angle = s.torsion ? Math.round(measure(host.mol(), s.torsion.atoms)) : 60;
     $('stage-progress').value = index / stage.steps.length;
     $('stage-title').textContent = `${stage.id} ${stage.title}`;
-    $('stage-body').innerHTML = BODY[s.kind](s, { reads: readsFor(stage.steps, index), angle: run.angle });
+    $('stage-body').innerHTML = BODY[s.kind](s, run.angle, stage.level);
+    $('stage-reads').innerHTML = s.kind === 'do' ? readsHtml(readsFor(stage.steps, index)) : '';
+    $('stage-console').innerHTML = consoleHtml(s.tools ?? []);
     $('stage-hint').hidden = !s.hint;
-    $('stage-undo').hidden = $('stage-reset').hidden = !s.tools;
+    $('stage-reset').hidden = !s.tools;
     nextButton.hidden = false;
-    if (s.tools) arm(run.tool);
-    else if (s.type === 'pick') note('3D 분자에서 원자를 누르세요. 다른 원자를 누르면 선택이 바뀝니다.');
-    player.querySelector('.stage-scroll').scrollTop = 0;
+    guide();
     $('stage-body').querySelector('h3').focus();
   }
 
@@ -98,17 +109,21 @@ export function initStages(host) {
     if (!run) return;
     hovered = ''; // 다시 그리면 강조가 지워진다.
     const s = step();
+    syncToolbar();
+    document.querySelector('[data-stage-tab="reads"]').disabled = s?.kind !== 'do';
     nextButton.disabled = s?.kind === 'quiz' && !run.solved;
     nextButton.textContent = s?.kind === 'read' && run.stage.steps[run.index + 1]?.kind === 'do' ? '조립하러 가기'
       : playing() ? (run.failed ? '고쳐 보기' : '결과 확인') : '계속';
     if (s?.kind !== 'do') return;
     const mol = host.mol();
     $('stage-work').inert = run.solved;
-    $('stage-hint').disabled = run.solved || !$('stage-hint-text').hidden;
-    $('stage-undo').disabled = run.solved || !run.undo.length;
+    const hints = hintsOf(s).length;
+    $('stage-hint').disabled = run.solved || run.hints >= hints;
+    $('stage-hint').textContent = hints > 1 ? `힌트 ${Math.min(run.hints + 1, hints)}/${hints}` : '힌트';
     $('stage-reset').disabled = run.solved;
-    if (s.readout) $('stage-readout').textContent = READOUT[s.readout](mol, run.picked);
-    if (s.type === 'collect') $('stage-found').textContent = `찾은 분자 ${run.found.length} / ${s.goal.items.length}${run.found.length ? ` — ${run.found.join(', ')}` : ''}`;
+    const readout = readoutFor(s, run.stage.level);
+    if (readout) $('stage-readout').textContent = READOUT[readout](mol, run.picked);
+    if (s.type === 'collect') $('stage-found').textContent = `찾은 분자 ${run.found.length}${run.stage.level >= 3 ? '' : ` / ${s.goal.items.length}`}${run.found.length ? ` — ${run.found.join(', ')}` : ''}`;
     if (s.torsion) {
       $('stage-angle').textContent = `${run.angle}°`.replace('-', '−');
       if (s.torsion.curve) moveDot(s.torsion.curve, run.angle);
@@ -116,56 +131,101 @@ export function initStages(host) {
     if ($('stage-atoms')) listAtoms(mol);
   }
 
+  function syncToolbar() {
+    const { mode, tool, picked } = run;
+    const { tools = [], type } = step() ?? {};
+    toolbar.inert = !touchable();
+    $('stage-undo').disabled = !run.undo.length;
+    const press = (b, on) => { b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); };
+    const usable = { view: type !== 'pick', place: tools.some(isMaterial), select: type === 'pick' || !tools.every(isMaterial) };
+    for (const b of toolbar.querySelectorAll('[data-mode]')) {
+      press(b, b.dataset.mode === mode);
+      b.disabled = !usable[b.dataset.mode];
+    }
+    for (const b of toolbar.querySelectorAll('[data-tool]')) press(b, mode === 'place' && b.dataset.tool === tool);
+    if (tool) $('stage-material').textContent = materialName(tool);
+
+    $('stage-selection').hidden = !picked.length;
+    if (!picked.length) return;
+    const mol = host.mol();
+    const [i, j] = picked;
+    const pair = j !== undefined;
+    const bond = pair && bondBetween(mol, i, j);
+    const charge = atomCharge(mol.atoms[i]);
+    $('stage-picked').textContent = pair ? `${atomName(mol, i)} · ${atomName(mol, j)}` : `${atomName(mol, i)}${charge ? ` · ${charge > 0 ? '+' : '−'}${Math.abs(charge)}` : ''} 선택`;
+    const fits = { '-': !pair, '+': !pair, erase: !pair, bond: pair, flip: bond?.order === 2 };
+    for (const b of $('stage-selection').querySelectorAll('[data-op]')) b.hidden = !tools.includes(b.dataset.op) || !fits[b.dataset.op];
+    toolbar.querySelector('[data-op="bond"]').textContent = bond ? '차수 바꾸기' : '결합 만들기';
+  }
+
   function listAtoms(mol) {
     const focused = document.activeElement?.dataset.atom;
     $('stage-atoms').innerHTML = mol.atoms.map((_, i) => {
       const around = `${atomName(mol, i)}, 이웃 ${neighbors(mol, i).map((n) => atomName(mol, n)).join(' ') || '없음'}`;
-      return `<button type="button" data-atom="${i}" title="${around}" aria-label="${around}" aria-pressed="${run.picked.includes(i)}">${atomName(mol, i)}</button>`;
+      return `<button type="button" data-atom="${i}"${run.mode === 'view' ? ' disabled' : ''} title="${around}" aria-label="${around}" aria-pressed="${run.picked.includes(i)}">${atomName(mol, i)}</button>`;
     }).join('');
     // 목록을 새로 그려도 키보드 위치를 잃지 않게 한다.
     if (focused) $('stage-atoms').children[Math.min(focused, mol.atoms.length - 1)].focus();
   }
 
-  function note(text, refused = false) {
-    $('stage-note').textContent = text;
+  function note(html, refused = false) {
+    $('stage-note').innerHTML = html;
     $('stage-note').classList.toggle('refused', refused);
   }
+  const guide = () => note(hintText(run, step() ?? {}));
 
-  function arm(tool) {
-    run.tool = tool;
-    run.picked = [];
-    for (const b of $('stage-body').querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === tool));
-    note(toolText(tool)[1]);
+  // 도구를 바꾸면 남은 선택과 미리보기를 버린다. 다음 조작에 섞이지 않게 한다.
+  function arm(mode, tool = run.tool) {
+    Object.assign(run, { mode, tool, picked: [] });
+    guide();
+    paint();
+  }
+
+  function showTab(name) {
+    for (const b of document.querySelectorAll('[data-stage-tab]')) {
+      const on = b.dataset.stageTab === name;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+      $(`stage-${b.dataset.stageTab}`).hidden = !on;
+    }
+    document.querySelector('.stage-scroll').scrollTop = 0;
   }
 
   // ---- 조립 ------------------------------------------------------------------
 
-  // atoms는 누른 원자 하나, 또는 결합을 바로 눌렀을 때의 두 원자다.
-  function tap(atoms) {
-    if (!touchable() || !atoms.length) return;
+  // atoms는 누른 원자 하나, 또는 결합을 바로 눌렀을 때의 두 원자다. add면 앞서 고른 원자를 남긴다.
+  function tap(atoms, add) {
+    if (!touchable() || !atoms.length || run.mode === 'view') return;
+    if (run.mode === 'place') { operate(run.tool, atoms); return; }
     if (step().type === 'pick') { run.picked = atoms; revise(); paint(); return; }
-    if (!PAIR_TOOLS.has(run.tool) || atoms.length === 2) { operate(atoms); return; }
     const [first] = run.picked;
-    if (first !== undefined && first !== atoms[0]) { operate([first, atoms[0]]); return; }
-    run.picked = first === undefined ? atoms : [];
-    note(first === undefined ? `첫 번째 원자는 ${atomName(host.mol(), atoms[0])}입니다. 이제 두 번째 원자를 누르세요.` : toolText(run.tool)[1]);
+    if (!add || atoms.length === 2) run.picked = atoms;
+    else if (run.picked.includes(atoms[0])) run.picked = run.picked.filter((i) => i !== atoms[0]);
+    else run.picked = first === undefined ? atoms : [first, atoms[0]];
+    guide();
     paint();
   }
 
-  function operate(atoms) {
+  function operate(tool, atoms) {
     const mol = host.mol();
     const before = structuredClone(mol);
-    const { ok, reason } = applyOp(mol, run.tool, ...atoms);
-    run.picked = [];
+    const { ok, reason } = applyOp(mol, tool, ...atoms);
     if (ok) {
       run.undo.push(before);
       if (step().relax) minimize(mol);
+      // 이어서 차수나 전하를 더 바꿀 수 있게 선택을 남긴다. 수소가 떨어지면 번호가 밀리므로 무거운 원자의 순서로 다시 찾는다.
+      const heavy = (m) => m.atoms.flatMap((a, i) => (a.el === 'H' ? [] : [i]));
+      run.picked = tool === 'erase' ? [] : run.picked.map((i) => heavy(mol)[heavy(before).indexOf(i)]);
       revise();
-    }
-    note(ok ? toolText(run.tool)[1] : reason, !ok);
+      guide();
+    } else note(reason, true);
     host.sound(ok);
     paint();
     if (ok) host.fit();
+  }
+
+  function erase() {
+    if (touchable() && step().tools?.includes('erase') && run.picked.length === 1) operate('erase', run.picked);
   }
 
   // 앱의 되돌리기는 결합각 완성 알림과 재실행 버튼을 함께 띄우므로, 스테이지는 따로 복사본을 쌓는다.
@@ -186,7 +246,7 @@ export function initStages(host) {
     run.picked = [];
     revise();
     host.load(mol, keepView);
-    note(toolText(run.tool)[1]);
+    guide();
     paint();
   }
 
@@ -204,21 +264,29 @@ export function initStages(host) {
 
   function check() {
     const s = step();
-    const result = evaluate(s, { mol: host.mol(), selection: run.picked, visited: run.visited, companion: run.companion, found: run.found });
-    if (result.found) run.found.push(result.found);
+    const tried = JSON.stringify([host.mol(), run.angle, s.type === 'pick' && run.picked]);
+    // 바꾸지 않고 다시 낸 것은 직전 제출과 같은 만큼만 알려 준다.
+    const tries = Math.max(0, run.tries - (tried === run.tried ? 1 : 0));
+    const result = evaluate(s, { mol: host.mol(), selection: run.picked, visited: run.visited, companion: run.companion, found: run.found, level: run.stage.level, tries });
+    if (result.found) {
+      run.found.push(result.found);
+      run.tries = 0;
+    }
     run.solved = result.ok;
     run.failed = !result.ok && !result.found;
     if (run.failed && !result.repeat) {
       // 바꾸지 않고 다시 낸 것은 새 실수가 아니다.
-      const tried = JSON.stringify([host.mol(), run.angle, s.type === 'pick' && run.picked]);
-      if (tried !== run.tried) run.mistakes += 1;
+      if (tried !== run.tried) {
+        run.mistakes += 1;
+        run.tries += 1;
+      }
       run.tried = tried;
     }
     if (s.type !== 'pick') run.picked = [];
     if (result.ok) showCard('ok', '해냈어요!', result.message, s, resultFacts(host.mol()));
     else if (result.found) showCard('ok', '하나 찾았어요!', result.message);
     else if (result.repeat) showCard('retry', '이미 찾은 분자예요', result.message);
-    else showCard('retry', '아직 조금 달라요. 여기를 살펴보세요', result.message);
+    else showCard('retry', run.stage.level >= 2 ? '아직 달라요' : '아직 조금 달라요. 여기를 살펴보세요', result.message);
     host.sound(!run.failed);
     if (result.found && !result.ok) {
       run.undo = [];
@@ -274,8 +342,9 @@ export function initStages(host) {
       ${stars < 3 ? '<p class="stage-muted">힌트와 틀린 제출 없이 풀면 별 3개를 받습니다.</p>' : ''}
       ${next ? `<button type="button" class="primary" data-go="${next.id}">다음 스테이지: ${next.title}</button>` : '<p>준비된 스테이지를 모두 깼어요.</p>'}
       <button type="button" data-go="${stage.id}">다시 풀기</button></div>`;
-    for (const id of ['stage-hint', 'stage-undo', 'stage-reset', 'stage-next']) $(id).hidden = true;
+    for (const id of ['stage-hint', 'stage-reset', 'stage-next']) $(id).hidden = true;
     $('stage-body').querySelector('h3').focus();
+    guide();
     host.sound(true);
     paint();
   }
@@ -290,15 +359,16 @@ export function initStages(host) {
   function onClick(ev) {
     // 5px 넘게 끌었으면 분자를 돌린 것이므로 조립하지 않는다.
     if (!pressed || pressed.moved > 5 || !touchable()) return;
-    tap(host.pick(ev, PAIR_TOOLS.has(run.tool)));
+    tap(pointed(ev), ev.shiftKey);
   }
+  const pointed = (ev) => (run.mode === 'view' ? [] : host.pick(ev, run.mode === 'select' && step().type !== 'pick'));
   let hovered = '';
   function hover(atoms) {
     if (!touchable() || String(atoms) === hovered) return;
     hovered = String(atoms);
-    host.hover(atoms);
+    host.preview(atoms, run.mode === 'place' && !isRing(run.tool) ? run.tool : undefined);
   }
-  $('viewer').addEventListener('pointermove', (ev) => { if (!ev.buttons && touchable()) hover(host.pick(ev, PAIR_TOOLS.has(run.tool))); });
+  $('viewer').addEventListener('pointermove', (ev) => { if (!ev.buttons && touchable()) hover(pointed(ev)); });
   $('viewer').addEventListener('pointerleave', () => hover([]));
 
   $('stage-open').addEventListener('click', () => openMap());
@@ -308,12 +378,29 @@ export function initStages(host) {
     if (node) start(node.dataset.stage);
   });
   $('stage-leave').addEventListener('click', leave);
+  // 테마는 기본 화면의 버튼(theme.js)이 맡는다. 이 버튼은 대신 누르고 상태를 따라 적는다.
+  const syncTheme = () => $('stage-theme').setAttribute('aria-pressed', $('theme-toggle').getAttribute('aria-pressed'));
+  $('stage-theme').addEventListener('click', () => $('theme-toggle').click());
+  document.addEventListener('mol-craft-theme-change', syncTheme);
+  syncTheme();
+  $('stage-player').addEventListener('click', (ev) => {
+    const tab = ev.target.closest('[data-stage-tab]')?.dataset.stageTab;
+    if (tab) showTab(tab);
+    else if ($('stage-mission').hidden && ev.target.closest('.stage-actions')) showTab('mission'); // 힌트와 결과는 미션 탭에 나타난다.
+  }, true);
+  toolbar.addEventListener('click', (ev) => {
+    const { mode, tool, op } = ev.target.closest('button')?.dataset ?? {};
+    if (mode) arm(mode);
+    if (tool) arm('place', tool);
+    if (op) operate(op, run.picked);
+  });
   $('stage-undo').addEventListener('click', undo);
   $('stage-reset').addEventListener('click', reset);
   $('stage-hint').addEventListener('click', () => {
     run.mistakes += 1;
+    run.hints += 1;
     $('stage-hint-text').hidden = false;
-    $('stage-hint-text').textContent = `힌트: ${step().hint}`;
+    $('stage-hint-text').textContent = hintsOf(step()).slice(0, run.hints).map((h) => `힌트: ${h}`).join('\n');
     $('stage-hint-text').scrollIntoView({ block: 'nearest' });
     sync();
   });
@@ -337,10 +424,9 @@ export function initStages(host) {
   $('stage-body').addEventListener('focusin', hoverListed);
   $('stage-body').addEventListener('pointerover', hoverListed);
   $('stage-body').addEventListener('click', (ev) => {
-    const { option, tool, atom, away, go } = ev.target.closest('button')?.dataset ?? {};
+    const { option, atom, away, go } = ev.target.closest('button')?.dataset ?? {};
     if (option) answer(Number(option), ev.target.closest('button'));
-    if (tool) { arm(tool); paint(); }
-    if (atom) tap([Number(atom)]);
+    if (atom) tap([Number(atom)], true);
     if (away !== undefined) {
       const lowest = cipLabels(host.mol()).find((l) => l.text === '4');
       if (lowest) host.reorient(orientAway(host.mol(), lowest.center, lowest.atom));
