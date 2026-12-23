@@ -1,0 +1,88 @@
+/* 학습 스테이지 지도와 플레이어. 데스크톱 전용이라 좁은 화면 규칙은 두지 않는다. */
+#stage-map, #stage-player { --line: color-mix(in srgb, var(--fg) 24%, transparent); --solid: color-mix(in srgb, var(--primary) 78%, #000); }
+#stage-open { color: #fff; background: color-mix(in srgb, var(--primary) 78%, #000); font-weight: 650; }
+:is(#stage-map, #stage-player) button { border-color: var(--line); }
+:is(#stage-map, #stage-player) button:disabled { opacity: .45; cursor: not-allowed; }
+:is(#stage-map, #stage-player) summary { cursor: pointer; }
+:is(#stage-map, #stage-player) summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+
+#stage-open:disabled { opacity: .45; cursor: progress; }
+
+#stage-map { width: min(760px, calc(100vw - 40px)); max-height: calc(100vh - 40px); padding: 0 22px 22px; border: 1px solid var(--line); border-radius: 24px; color: var(--fg); background: var(--surface); }
+#stage-map::backdrop { background: rgba(5, 7, 13, .55); }
+.stage-map-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 14px; padding: 18px 0 12px; background: var(--surface); }
+.stage-map-head h1 { margin: 0 auto 0 0; font-size: 20px; }
+#stage-total { font-weight: 650; }
+.stage-world { border-top: 1px solid var(--line); }
+.stage-world summary { padding: 13px 4px; font-size: 15px; }
+.stage-world summary b { margin: 0 6px 0 2px; }
+.stage-world summary small { float: right; color: var(--muted-fg); }
+.stage-world > p { margin: 0 4px 12px; color: var(--muted-fg); font-size: 13px; }
+.stage-world ol { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 8px; margin: 0; padding: 8px 0 20px; list-style: none; }
+.stage-world li { display: grid; justify-items: center; align-content: start; gap: 5px; text-align: center; font-size: 13px; }
+.stage-world li small { color: var(--muted-fg); }
+.stage-world li small.stars { color: color-mix(in srgb, #eab308 72%, var(--fg)); font-size: 14px; }
+#stage-map .stage-node { width: 66px; height: 66px; padding: 0; border-width: 2px; border-radius: 50%; font-size: 16px; font-weight: 650; }
+#stage-map .stage-node.boss { border-radius: 14px; border-style: double; border-width: 5px; }
+#stage-map .stage-node.cleared { color: #1c1917; background: #facc15; }
+#stage-map .stage-node.next { color: #fff; background: var(--solid); box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 24%, transparent); }
+.stage-badge { padding: 2px 8px; border-radius: 999px; color: #1c1917; background: #facc15; font-size: 11px; font-weight: 650; }
+
+#stage-player[hidden] { display: none; }
+#stage-player { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 16px 18px; border: 1px solid var(--glass-border); border-radius: 22px; background: var(--surface); box-shadow: var(--shadow-md); }
+.stage-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
+#stage-progress { width: 100%; height: 8px; flex-shrink: 0; border: 0; border-radius: 999px; overflow: hidden; appearance: none; background: color-mix(in srgb, var(--fg) 12%, transparent); }
+#stage-progress::-webkit-progress-bar { background: transparent; }
+#stage-progress::-webkit-progress-value { background: var(--success); }
+#stage-progress::-moz-progress-bar { background: var(--success); }
+.stage-scroll { flex: 1; min-height: 0; margin: 0 -6px; padding: 0 6px; overflow-y: auto; }
+#stage-body h3 { margin: 4px 0 12px; font-size: 17px; line-height: 1.5; word-break: keep-all; outline: none; }
+#stage-body p { margin: 8px 0; line-height: 1.65; }
+#stage-body label { display: grid; gap: 6px; margin-top: 10px; font-size: 13px; }
+#stage-body input[type="range"] { width: 100%; min-height: 28px; margin: 0; }
+#stage-body details { margin: 10px 0; font-size: 13px; }
+#stage-body .stage-kind { margin: 0; color: var(--primary); font-size: 12px; font-weight: 650; }
+.stage-reread { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.stage-grade { padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 11.5px; }
+.stage-options { display: grid; gap: 8px; }
+.stage-options button { min-height: 46px; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.45; text-align: left; }
+#stage-player .stage-options .right { border-color: var(--success); background: color-mix(in srgb, var(--success) 20%, transparent); }
+#stage-player .stage-options .wrong { border-color: var(--danger); text-decoration: line-through; }
+.stage-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.stage-chips button { min-width: 44px; min-height: 38px; border-radius: 12px; }
+#stage-atoms { max-height: 172px; padding: 3px; overflow-y: auto; }
+#stage-atoms button { min-height: 32px; padding: 4px 10px; font-family: var(--font-mono); }
+#stage-player .stage-chips button[aria-pressed="true"] { color: #fff; background: var(--solid); }
+.stage-curve { margin: 0; }
+.stage-curve svg { display: block; width: 100%; }
+.stage-curve path { fill: none; stroke: var(--primary); stroke-width: 3; }
+.stage-curve .compare { stroke: var(--muted-fg); stroke-width: 2; stroke-dasharray: 4 4; }
+.stage-curve circle { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.stage-curve .ticks { display: flex; justify-content: space-between; font: 11px/1.4 var(--font-mono); color: var(--muted-fg); }
+.stage-curve figcaption { color: var(--muted-fg); font-size: 12px; }
+.stage-clues { margin: 10px 0; padding: 10px 12px 10px 28px; border: 1px solid var(--line); border-radius: 12px; font-size: 13.5px; line-height: 1.7; }
+#stage-note { color: var(--muted-fg); font-size: 13px; }
+#stage-note.refused { color: var(--fg); padding: 8px 12px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+#stage-readout, #stage-found { font-size: 13.5px; font-weight: 600; }
+#stage-found { word-break: keep-all; }
+.stage-hint { padding: 10px 12px; border-left: 3px solid var(--primary); background: color-mix(in srgb, var(--primary) 9%, transparent); font-size: 13.5px; }
+.stage-card { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); line-height: 1.65; }
+.stage-card.ok { border-left-color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
+.stage-card.past { background: none; border-left-color: var(--line); color: var(--muted-fg); }
+.stage-card p { margin: 6px 0 0; }
+.stage-card ul { margin: 10px 0 0; padding: 8px 0 0 18px; border-top: 1px solid var(--line); font-size: 13px; }
+.stage-actions { display: flex; gap: 6px; }
+.stage-actions button { min-height: 42px; padding-inline: 12px; white-space: nowrap; }
+#stage-player :is(#stage-next, .primary) { color: #fff; background: var(--solid); font-weight: 650; }
+#stage-next { flex: 1; }
+.stage-clear { display: grid; gap: 10px; justify-items: center; padding-top: 24px; text-align: center; }
+.stage-clear button { min-height: 44px; }
+#stage-body .stage-stars { margin: 0; color: #eab308; font-size: 46px; line-height: 1.2; animation: stage-pop .4s var(--ease-out); }
+#stage-body .stage-muted { color: var(--muted-fg); font-size: 13px; }
+@keyframes stage-pop { from { transform: scale(.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #stage-body .stage-stars { animation: none; } }
+#stage-player [hidden] { display: none !important; }
+
+/* 스테이지 중에는 뷰어와 플레이어만 남긴다. */
+body[data-stage="on"] { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 400px; }
+body[data-stage="on"] > :is(#app-header, #toolbar, #toolhint, aside), body[data-stage="on"] :is(#stability, #warnlayer, #legend, #toast) { display: none; }

@@ -28,6 +28,7 @@
 </script>
 <script src="https://cdn.jsdelivr.net/npm/3dmol@3.0.0/build/3Dmol-min.js" integrity="sha384-im1q6KeE/I9CzisqKyDaaKEOraUbZkj2RCRtmq8lpMuZJTjPhLB1xXd8ZzMhxX3R" crossorigin="anonymous"></script>
 <link rel="stylesheet" href="src/catalog.css">
+<link rel="stylesheet" href="src/stages.css">
 <style>
   :root {
     color-scheme: light dark;
@@ -686,6 +687,7 @@
 <header id="app-header">
   <strong>mol-craft</strong>
   <span id="mobile-status" role="status" aria-live="polite">온라인 · 이 기기에 저장됨</span>
+  <button id="stage-open" type="button" aria-haspopup="dialog" disabled>스테이지</button>
   <select id="preset"></select>
   <button id="level-toggle" type="button" aria-pressed="false" title="심화 분석 도구(에너지·분광학·배좌 등) 표시 전환">기초 모드</button>
   <select id="colorby" data-advanced title="원자 색을 무엇으로 칠할지">
@@ -791,6 +793,24 @@
     <section class="model-limit"><h2>계산 모델의 경계</h2><p>표시는 UFF 기반의 기하·상대 에너지·비결합 접촉을 학습용으로 해석합니다. 용매 효과, 전자 비편재화, 반응 경로, 수율과 정량 활성화 장벽은 직접 예측하지 않습니다.</p></section>
   </div>
 </aside>
+<section id="stage-player" aria-label="학습 스테이지" hidden>
+  <div class="stage-head"><strong id="stage-title"></strong><button id="stage-leave" type="button">나가기</button></div>
+  <progress id="stage-progress" max="1" value="0" aria-label="스테이지 진행"></progress>
+  <div class="stage-scroll">
+    <div id="stage-body"></div>
+    <div id="stage-result" role="status" aria-live="polite"></div>
+  </div>
+  <div class="stage-actions">
+    <button id="stage-hint" type="button">힌트</button>
+    <button id="stage-undo" type="button" title="직전 조작을 되돌립니다 (Ctrl+Z)">되돌리기</button>
+    <button id="stage-reset" type="button" title="이 단계의 시작 분자로 돌아갑니다">처음부터</button>
+    <button id="stage-next" type="button">계속</button>
+  </div>
+</section>
+<dialog id="stage-map" aria-labelledby="stage-map-title">
+  <div class="stage-map-head"><h1 id="stage-map-title">학습 스테이지</h1><span id="stage-total"></span><button id="stage-map-close" type="button">닫기</button></div>
+  <div id="stage-worlds"></div>
+</dialog>
 <section id="mobile-more-sheet" role="dialog" aria-modal="true" aria-labelledby="mobile-more-title" hidden>
   <div class="mobile-sheet-heading"><div><strong id="mobile-more-title">추가 도구</strong><p>현재 구조에 적용할 작업을 고르세요.</p></div><button id="mobile-more-close" type="button" aria-label="추가 도구 닫기">닫기</button></div>
   <div class="mobile-more-grid">

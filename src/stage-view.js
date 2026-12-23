@@ -1,0 +1,89 @@
+import { CURVES } from './stages/index.js';
+import { cluesFor } from './stage-engine.js';
+import { josa, NAME } from './stage-chem.js';
+import { electronDomains, geometryName, IDEAL_ANGLES } from './snap.js';
+import { axialEquatorialLabels, stereochemicalAssignments } from './learning.js';
+import { measure, neighbors } from './model.js';
+
+// 플레이어 패널에 들어갈 문구와 마크업. 진행 상태는 stage-ui.js가 갖는다.
+
+const GRADE = { rule: '정답 규칙', model: '정성 모델', fact: '문헌값' };
+const MISSION = { build: '조립', transform: '변환', collect: '수집', riddle: '추리', pick: '찾기', torsion: '회전', mirror: '겹치기' };
+export const PAIR_TOOLS = new Set(['bond', 'flip']);
+const TOOL = {
+  bond: ['결합', '두 원자를 차례로 누르거나 결합을 바로 누르세요. 이미 이어진 결합은 차수가 올라갑니다.'],
+  erase: ['지우기', '지울 원자를 누르세요. 빈 자리는 수소가 채웁니다.'],
+  flip: ['뒤집기', '이중결합을 누르면 E와 Z 배치가 서로 바뀝니다.'],
+  '+': ['+ 전하', '원자를 누르면 형식전하가 1 커집니다.'],
+  '-': ['− 전하', '원자를 누르면 형식전하가 1 작아집니다.'],
+  benzene: ['벤젠 고리', '원자나 수소를 누르면 그 자리에 벤젠 고리가 붙습니다.'],
+  cyclohexane: ['사이클로헥세인 고리', '원자나 수소를 누르면 그 자리에 사이클로헥세인 고리가 붙습니다.'],
+};
+export const toolText = (tool) => TOOL[tool] ?? [`${tool} ${NAME[tool]}`, tool === 'H'
+  ? '빈 자리가 있는 원자를 누르면 수소가 붙습니다.'
+  : `원자를 누르면 ${NAME[tool]} 원자가 붙습니다. 수소를 누르면 바로 그 자리에 붙습니다.`];
+
+// 지금 만든 구조를 한 줄로 되비춰 준다. 답을 대신 말하지 않도록 ring* 항목은 axial/equatorial을 밝히지 않는다.
+export const READOUT = {
+  domains: (mol) => {
+    const [bonds, domains] = [neighbors(mol, 0).length, electronDomains(mol, 0)];
+    return `${josa(NAME[mol.atoms[0].el], '과', '와')} 이어진 원자 ${bonds}개 · 펼칠 방향 ${domains}개(이상각 ${Math.round(IDEAL_ANGLES[domains][0] * 10) / 10}°)`;
+  },
+  bond: (mol) => {
+    const heavy = mol.bonds.filter((b) => mol.atoms[b.i].el !== 'H' && mol.atoms[b.j].el !== 'H');
+    if (!heavy.length) return '아직 수소가 아닌 원자끼리의 결합이 없습니다';
+    const { i, j, order } = heavy.reduce((a, b) => (b.order > a.order ? b : a));
+    return `${mol.atoms[i].el}–${mol.atoms[j].el} 결합 차수 ${order} · 길이 ${measure(mol, [i, j]).toFixed(2)} Å · ${geometryName(mol, i)}`;
+  },
+  formula: (mol) => `현재 ${cluesFor({ clues: ['formula'] }, mol)[0]}`,
+  rs: (mol) => `현재 배열: ${stereochemicalAssignments(mol).rs.map((a) => a.configuration).join(', ') || '입체중심이 아직 없습니다'}`,
+  ez: (mol) => `현재 배치: ${stereochemicalAssignments(mol).ez.map((a) => a.configuration).join(', ') || 'E/Z가 아직 정해지지 않았습니다'}`,
+  ringPick: (mol, [atom]) => (atom === undefined ? '고리에 붙은 수소를 하나 누르세요' : `고른 원자: ${atomName(mol, atom)} (${atomName(mol, neighbors(mol, atom)[0])}에 붙음)`),
+  ringMethyl: (mol) => {
+    const site = axialEquatorialLabels(mol).find((x) => mol.atoms[x.substituent].el === 'C');
+    return site ? `CH₃가 ${atomName(mol, neighbors(mol, site.substituent).find((n) => site.ring.includes(n)))}에 붙어 있습니다` : '고리의 수소 하나를 CH₃로 바꾸세요';
+  },
+  spectrum: (mol) => cluesFor({}, mol).join(' · '),
+};
+
+export const atomName = (mol, i) => `${mol.atoms[i].el}${i}`;
+
+const CURVE_NAME = { ethane: '에테인', butane: '뷰테인', ethylene: '에틸렌' };
+const energyAt = (key, k) => CURVES[key][Math.abs(k)];
+const curveY = (key, e) => 84 - (e / Math.max(...CURVES[key])) * 74;
+function curveHtml({ curve, compare }) {
+  // 비교 곡선도 같은 세로 눈금으로 그려야 언덕의 높이를 견줄 수 있다.
+  const path = (key) => Array.from({ length: 25 }, (_, i) => `${i ? 'L' : 'M'}${i * 12.5} ${curveY(curve, energyAt(key, i - 12)).toFixed(1)}`).join('');
+  return `<figure class="stage-curve"><svg viewBox="-8 0 316 94" role="img" aria-label="이면각에 따른 ${CURVE_NAME[curve]}의 상대 에너지 곡선">
+    ${compare ? `<path class="compare" d="${path(compare)}"/>` : ''}<path d="${path(curve)}"/><circle id="stage-dot" r="6"/></svg>
+    <div class="ticks"><span>−180°</span><span>0°</span><span>180°</span></div>
+    <figcaption>상대 에너지(근사 모형) · ${compare ? `실선 ${CURVE_NAME[curve]}, 점선 ${CURVE_NAME[compare]}` : CURVE_NAME[curve]}</figcaption></figure>`;
+}
+export function moveDot(curve, deg) {
+  const x = (deg + 180) / 15;
+  const k = Math.min(23, Math.floor(x));
+  document.getElementById('stage-dot').setAttribute('cx', x * 12.5);
+  document.getElementById('stage-dot').setAttribute('cy', curveY(curve, energyAt(curve, k - 12) * (1 - (x - k)) + energyAt(curve, k - 11) * (x - k)));
+}
+
+export const heading = (text) => `<h3 tabindex="-1">${text}</h3>`;
+export const badge = (grade) => `<span class="stage-grade">${GRADE[grade]}</span>`;
+const readCard = (s) => `<p>${s.body}</p><p>${badge(s.grade)}</p>`;
+export const BODY = {
+  read: (s) => `<p class="stage-kind">설명</p>${heading(s.title)}${readCard(s)}`,
+  quiz: (s) => `<p class="stage-kind">확인 문제</p>${heading(s.q)}<div class="stage-options">${s.options.map((o, i) => `<button type="button" data-option="${i}">${o.t}</button>`).join('')}</div>`,
+  do: (s, { reads, angle }) => `<p class="stage-kind">미션 · ${MISSION[s.type]}</p>${heading(s.text)}
+    <details><summary>설명 다시 보기</summary>${reads.map((r) => `<div class="stage-reread"><strong>${r.title}</strong>${readCard(r)}</div>`).join('')}</details>
+    ${s.clues ? `<ul class="stage-clues" aria-label="단서">${cluesFor(s).map((c) => `<li>${c}</li>`).join('')}</ul>` : ''}
+    <div id="stage-work">
+      ${s.tools ? `<div class="stage-chips" role="group" aria-label="도구">${s.tools.map((t) => `<button type="button" data-tool="${t}" title="${toolText(t)[1]}">${toolText(t)[0]}</button>`).join('')}</div>` : ''}
+      ${s.torsion ? `${s.torsion.curve ? curveHtml(s.torsion) : ''}<label><span>이면각 <output id="stage-angle"></output></span><input id="stage-torsion" type="range" min="-180" max="180" step="5" value="${angle}"></label>` : ''}
+      ${s.mirror ? `<label><span>거울상 돌리기 <output id="stage-overlap"></output></span><input id="stage-mirror" type="range" min="0" max="360" step="5" value="${angle}"></label>` : ''}
+      ${s.labels ? '<button type="button" data-away>4순위를 뒤로 보내고 보기</button>' : ''}
+      ${s.tools || s.type === 'pick' ? '<p id="stage-note" role="status"></p>' : ''}
+      ${s.readout ? '<p id="stage-readout"></p>' : ''}
+      ${s.type === 'collect' ? '<p id="stage-found"></p>' : ''}
+      ${s.tools || s.type === 'pick' ? '<details><summary>목록에서 고르기</summary><div id="stage-atoms" class="stage-chips"></div></details>' : ''}
+    </div>
+    <p id="stage-hint-text" class="stage-hint" role="status" hidden></p>`,
+};
