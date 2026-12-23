@@ -93,6 +93,10 @@ function checkDo(step, at) {
   if (step.readout !== undefined) within(READOUTS, step.readout, at, 'readout');
   for (const clue of step.clues ?? []) within(CLUES, clue, at, 'clues');
   if (step.type === 'riddle') assert.ok(step.clues?.length, `${at}: riddle에는 clues가 필요합니다`);
+  if (step.extraClues !== undefined) {
+    assert.ok(step.clues?.length && Array.isArray(step.extraClues) && step.extraClues.length, `${at}: extraClues는 clues와 함께 하나 이상 적습니다`);
+    for (const clue of step.extraClues) text(clue, at, 'extraClues 항목');
+  }
   if (ASSEMBLY.includes(step.type)) {
     assert.ok(step.tools?.length, `${at}: tools가 필요합니다`);
     for (const tool of step.tools) within(TOOLS, tool, at, '도구');

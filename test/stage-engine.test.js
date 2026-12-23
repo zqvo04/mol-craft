@@ -146,6 +146,12 @@ test('단서는 분자식·IR·NMR을 주되 작용기 이름은 드러내지 �
   assert.match(alcohol, /1H 넓은 단일선\(교환\)/);
 });
 
+test('extraClues는 계산한 단서 뒤에 붙고 학습자 분자의 읽기값에는 섞이지 않는다', () => {
+  const step = { goal: { check: 'build', smiles: 'CC(=O)O' }, clues: ['formula'], extraClues: ['IR 2500–3300 cm⁻¹ · 아주 넓음'] };
+  assert.deepEqual(cluesFor(step), ['분자식 C₂H₄O₂', 'IR 2500–3300 cm⁻¹ · 아주 넓음']);
+  assert.deepEqual(cluesFor({ clues: ['formula'] }, loadStart({ smiles: 'C' })), ['분자식 CH₄']);
+});
+
 test('결과 사실은 최대 4개이고 모형에서 잰 각도를 담는다', () => {
   const facts = resultFacts(loadStart({ smiles: 'C=C' }));
   assert.ok(facts.length <= 4);

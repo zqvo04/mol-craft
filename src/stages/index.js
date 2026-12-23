@@ -6,6 +6,9 @@ import w5 from './w05-stereo.js';
 import w6 from './w06-substitution.js';
 import w7 from './w07-alcohols.js';
 import w8 from './w08-carbonyl.js';
+import w9 from './w09-acids-amines.js';
+import w10 from './w10-spectroscopy.js';
+import w11 from './w11-life.js';
 
 export const WORLDS = [
   w1,
@@ -16,6 +19,9 @@ export const WORLDS = [
   w6,
   w7,
   w8,
+  w9,
+  w10,
+  w11,
 ];
 
 export const STAGES = WORLDS.flatMap(({ id, title, source, stages }) =>

@@ -178,8 +178,9 @@ const CLUES = {
   },
 };
 
+// extraClues는 계산할 수 없는 단서(화학적 이동, 카복실산의 O–H 띠)를 콘텐츠가 직접 적은 것이다.
 export function cluesFor(step, mol = fromSmiles(step.goal.smiles)) {
-  return (step.clues ?? Object.keys(CLUES)).flatMap((key) => CLUES[key](mol));
+  return (step.clues ?? Object.keys(CLUES)).flatMap((key) => CLUES[key](mol)).concat(step.extraClues ?? []);
 }
 
 // identifyFunctionalGroups는 나이트릴·아마이드·암모늄의 질소도 '아민성'이라 부른다.
