@@ -7,7 +7,7 @@ import {
 } from './learning.js';
 import { NAME, diagnose, fromSmiles, josa, parseSmiles, sameMolecule, setStereo, stereoMatches } from './stage-chem.js';
 
-// 학습 스테이지의 순수 로직: 시작 분자·목표 판정·단서·채점·잠금·진행 저장. DOM과 3Dmol을 모른다.
+// 학습 스테이지의 순수 로직: 시작 분자·목표 판정·단서·채점·추천·진행 저장. DOM과 3Dmol을 모른다.
 
 export function loadStart({ atom, smiles, preset, rs, ez }) {
   if (preset) return loadPreset(preset);
@@ -263,7 +263,7 @@ export function cipLabels(mol) {
   return assignRS(mol, center).priorities.map(({ atom, priority }) => ({ atom, text: String(priority), center }));
 }
 
-// ---- 별·진행·잠금 ---------------------------------------------------------------
+// ---- 별·진행·추천 ---------------------------------------------------------------
 
 export const starsFor = (mistakes) => (mistakes === 0 ? 3 : mistakes <= 2 ? 2 : 1);
 
@@ -284,14 +284,10 @@ export const recordStage = (progress, id, stars) => ({
   stages: { ...progress.stages, [id]: Math.max(stars, progress.stages[id] ?? 0) },
 });
 
-export const nextStage = (stages, progress) => stages.find((s) => !progress.stages[s.id]) ?? null;
-
-const CLEARS_TO_OPEN_NEXT_WORLD = 4;
-
-// 월드 안에서는 순서대로, 다음 월드의 첫 스테이지는 앞 월드에서 4개를 깨면 열린다.
-export function isUnlocked(worlds, progress, id) {
-  const w = worlds.findIndex((world) => world.stages.some((s) => s.id === id));
-  const k = worlds[w].stages.findIndex((s) => s.id === id);
-  if (k > 0) return Boolean(progress.stages[worlds[w].stages[k - 1].id]);
-  return w === 0 || worlds[w - 1].stages.filter((s) => progress.stages[s.id]).length >= CLEARS_TO_OPEN_NEXT_WORLD;
+// 추천: 가장 최근에 처음 깬 스테이지 뒤의 안 깬 스테이지, 없으면 맨 앞의 안 깬 스테이지.
+// 기록의 키 순서가 처음 깬 순서다(다시 깨도 자리가 바뀌지 않는다).
+export function nextStage(stages, progress) {
+  const last = Object.keys(progress.stages).at(-1);
+  const open = (s) => !progress.stages[s.id];
+  return stages.slice(stages.findIndex((s) => s.id === last) + 1).find(open) ?? stages.find(open) ?? null;
 }
