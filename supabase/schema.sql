@@ -1,4 +1,5 @@
 -- mol-craft 공유 구조 테이블.
+-- 새로 설치할 때는 이 파일 → molecule_catalog.sql → short_links.sql → short_links_lockdown.sql 순서로 적용한다.
 -- 익명 사용자가 삽입/조회만 가능하고, 수정·삭제 정책은 만들지 않는다(= 익명은 불가).
 create table if not exists public.shared_structures (
   id         text primary key,

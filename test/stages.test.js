@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { CURVES, STAGES, WORLDS } from '../src/stages/index.js';
+import { SOURCES } from '../src/stage-sources.js';
 import { evaluate, loadStart, mirrorOverlay } from '../src/stage-engine.js';
 import { applyOp, parseSmiles } from '../src/stage-chem.js';
 import { loadPreset } from '../src/presets.js';
@@ -68,10 +69,17 @@ test('정답 기록은 모두 실제 do 단계를 가리킨다', () => {
   }
 });
 
+// '문헌값'이라고 적은 단계는 어디서 온 값인지 보여야 하고, 나머지 등급에는 출처를 달지 않는다.
+function checkSource(step, at) {
+  assert.equal(Boolean(step.source?.length), step.grade === 'fact', `${at}: source는 문헌값 단계에만, 반드시 답니다`);
+  for (const key of step.source ?? []) assert.ok(SOURCES[key], `${at}: 없는 출처 '${key}'`);
+}
+
 function checkRead(step, at) {
   text(step.title, at, 'title');
   text(step.body, at, 'body');
   within(GRADES, step.grade, at, 'grade');
+  checkSource(step, at);
   assert.ok([...step.body].length <= 180, `${at}: 설명이 ${[...step.body].length}자입니다(180자 이내)`);
   assert.ok(sentences(step.body) <= 3, `${at}: 설명이 ${sentences(step.body)}문장입니다(3문장 이내)`);
 }
@@ -86,6 +94,7 @@ function checkQuiz(step, at) {
 function checkDo(step, at) {
   for (const field of ['text', 'hint', 'feedback']) text(step[field], at, field);
   within(GRADES, step.grade, at, 'grade');
+  checkSource(step, at);
   assert.ok(sentences(step.feedback) <= 3, `${at}: 피드백이 ${sentences(step.feedback)}문장입니다(3문장 이내)`);
   within(Object.keys(CHECKS_OF), step.type, at, 'type');
   within(CHECKS_OF[step.type], step.goal?.check, at, `${step.type}의 goal.check`);

@@ -1,3 +1,5 @@
+import { MAX_VALENCE } from './params.js';
+
 const f4 = (x) => x.toFixed(4).padStart(10);
 
 export function toXYZ(mol, comment = 'mol-craft') {
@@ -69,19 +71,46 @@ export function encodeState(mol) {
   return b64url(JSON.stringify(compact));
 }
 
-export function decodeState(str) {
-  const o = JSON.parse(unb64url(str));
+// 공유 링크와 저장본은 누구나 고쳐 쓸 수 있는 외부 입력이다. 원소 기호와 핵염기 이름은 화면에
+// HTML로 들어가므로, 정해진 값만 통과시켜 뒤의 계산·표시 코드가 다시 의심하지 않게 한다.
+const NUCLEOBASES = ['adenine', 'guanine', 'cytosine', 'thymine', 'uracil'];
+const LINK_MAX_ATOMS = 500;
+const LINK_MAX_BYTES = 200_000;
+
+function toMolecule(o, maxAtoms = Infinity) {
+  if (o.a.length > maxAtoms) throw new Error('구조가 너무 큽니다');
+  const seen = new Set();
+  for (const [el, x, y, z] of o.a) {
+    if (!Object.keys(MAX_VALENCE).includes(el) || ![x, y, z].every(Number.isFinite)) throw new Error('잘못된 원자');
+  }
+  for (const [i, j, order] of o.b) {
+    const key = `${Math.min(i, j)}-${Math.max(i, j)}`;
+    if (![i, j].every((k) => Number.isInteger(k) && k >= 0 && k < o.a.length) || i === j
+      || ![1, 1.5, 2, 3].includes(order) || seen.has(key)) throw new Error('잘못된 결합');
+    seen.add(key);
+  }
   return {
-    atoms: o.a.map(([el, x, y, z, charge = 0, nucleobase = null, unspecified = 0]) => ({ el, pos: [x, y, z], charge: Math.trunc(charge) || 0, ...(nucleobase ? { nucleobase } : {}), ...(unspecified ? { stereoUnspecified: true } : {}) })),
+    atoms: o.a.map(([el, x, y, z, charge = 0, nucleobase = null, unspecified = 0]) => ({ el, pos: [x, y, z], charge: Math.trunc(charge) || 0, ...(NUCLEOBASES.includes(nucleobase) ? { nucleobase } : {}), ...(unspecified ? { stereoUnspecified: true } : {}) })),
     bonds: o.b.map(([i, j, order]) => ({ i, j, order })),
   };
 }
 
+export function decodeState(str, maxAtoms) {
+  return toMolecule(JSON.parse(unb64url(str)), maxAtoms);
+}
+
 // 브라우저 네이티브 CompressionStream. Node 18+에도 전역으로 있어 테스트가 그대로 돈다.
 // ponytail: pako/fflate 같은 압축 라이브러리를 쓰지 않는다. 플랫폼이 이미 준다.
-async function streamThrough(bytes, stream) {
-  const blob = new Blob([bytes]);
-  const out = blob.stream().pipeThrough(stream);
+async function streamThrough(bytes, stream, maxBytes = Infinity) {
+  let size = 0;
+  const limit = new TransformStream({
+    transform(chunk, controller) {
+      size += chunk.length;
+      if (size > maxBytes) throw new Error('구조가 너무 큽니다'); // 작은 링크가 거대한 데이터로 풀리는 것을 막는다.
+      controller.enqueue(chunk);
+    },
+  });
+  const out = new Blob([bytes]).stream().pipeThrough(stream).pipeThrough(limit);
   return new Uint8Array(await new Response(out).arrayBuffer());
 }
 
@@ -101,13 +130,9 @@ export async function encodeStateAsync(mol) {
 }
 
 export async function decodeStateAsync(str) {
-  if (!str.startsWith('z')) return decodeState(str); // 구버전 무압축 링크
-  const raw = await streamThrough(b64urlToBytes(str.slice(1)), new DecompressionStream('deflate-raw'));
-  const o = JSON.parse(new TextDecoder().decode(raw));
-  return {
-    atoms: o.a.map(([el, x, y, z, charge = 0, nucleobase = null, unspecified = 0]) => ({ el, pos: [x, y, z], charge: Math.trunc(charge) || 0, ...(nucleobase ? { nucleobase } : {}), ...(unspecified ? { stereoUnspecified: true } : {}) })),
-    bonds: o.b.map(([i, j, order]) => ({ i, j, order })),
-  };
+  if (!str.startsWith('z')) return decodeState(str, LINK_MAX_ATOMS); // 구버전 무압축 링크
+  const raw = await streamThrough(b64urlToBytes(str.slice(1)), new DecompressionStream('deflate-raw'), LINK_MAX_BYTES);
+  return toMolecule(JSON.parse(new TextDecoder().decode(raw)), LINK_MAX_ATOMS);
 }
 
 // SMILES는 정규화 알고리즘이 필요해 직접 구현하지 않는다.

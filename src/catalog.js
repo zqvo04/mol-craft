@@ -3,8 +3,10 @@ import { createMenuSelect } from './menu-select.js';
 import { minimize } from './uff.js';
 import { assignRS } from './learning.js';
 
-const FAVORITES_KEY = 'mol-craft:catalog-favorites';
-const COMPARE_KEY = 'mol-craft:catalog-compare';
+// 분자는 PubChem CID로 구분한다. 행 id는 Supabase에만 있고 동봉 카탈로그에는 없다.
+const FAVORITES_KEY = 'mol-craft:catalog-favorite-cids';
+const COMPARE_KEY = 'mol-craft:catalog-compare-cids';
+const OLD_FAVORITES_KEY = 'mol-craft:catalog-favorites'; // 행 id로 저장하던 시절의 목록
 const SUPPORTED_ELEMENTS = new Set(['H', 'C', 'N', 'O', 'F', 'S', 'P', 'Cl', 'Si', 'B', 'Br', 'I']);
 
 export const CATEGORY_LABEL = {
@@ -93,7 +95,9 @@ export function parseSdf(sdf) {
 const getStoredIds = (key) => {
   try { return new Set(JSON.parse(localStorage.getItem(key) ?? '[]')); } catch { return new Set(); }
 };
-const persistIds = (key, ids) => localStorage.setItem(key, JSON.stringify([...ids]));
+const persistIds = (key, ids) => {
+  try { localStorage.setItem(key, JSON.stringify([...ids])); } catch { /* 저장 불가여도 이번 방문에는 적용 */ }
+};
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const label = (record) => record.commonName || record.name;
 const mass = (record) => record.molecularWeight ? `${Number(record.molecularWeight).toLocaleString('en-US', { maximumFractionDigits: 3 })} g/mol` : '—';
@@ -251,28 +255,37 @@ export function initCatalog() {
     page = Math.min(page, totalPages);
     const list = all.slice((page - 1) * pageSize, page * pageSize);
     count.textContent = `${all.length}개 · ${page}/${totalPages}쪽`;
-    results.innerHTML = all.length ? `${list.map((record) => `<article class="catalog-card" data-id="${record.id}">
-      <button class="catalog-favourite ${favourites.has(record.id) ? 'saved' : ''}" data-favourite="${record.id}" aria-label="${escapeHtml(label(record))} 즐겨찾기">♥</button>
-      <button class="catalog-card-main" data-detail="${record.id}">${structureImageMarkup(record)}<span class="catalog-category ${record.category}">${CATEGORY_LABEL[record.category] ?? record.category}</span><strong>${escapeHtml(label(record))}</strong><code>${escapeHtml(record.molecularFormula ?? '—')}</code><small>${mass(record)}</small></button>
-      <button class="catalog-compare ${compare.has(record.id) ? 'selected' : ''}" data-compare="${record.id}">${compare.has(record.id) ? '비교 선택됨' : '+ 비교'}</button>
+    results.innerHTML = all.length ? `${list.map((record) => `<article class="catalog-card" data-id="${record.pubchemCid}">
+      <button class="catalog-favourite ${favourites.has(record.pubchemCid) ? 'saved' : ''}" data-favourite="${record.pubchemCid}" aria-label="${escapeHtml(label(record))} 즐겨찾기">♥</button>
+      <button class="catalog-card-main" data-detail="${record.pubchemCid}">${structureImageMarkup(record)}<span class="catalog-category ${record.category}">${CATEGORY_LABEL[record.category] ?? record.category}</span><strong>${escapeHtml(label(record))}</strong><code>${escapeHtml(record.molecularFormula ?? '—')}</code><small>${mass(record)}</small></button>
+      <button class="catalog-compare ${compare.has(record.pubchemCid) ? 'selected' : ''}" data-compare="${record.pubchemCid}">${compare.has(record.pubchemCid) ? '비교 선택됨' : '+ 비교'}</button>
     </article>`).join('')}<nav class="catalog-pagination" aria-label="분자 검색 결과 페이지"><button data-page="${page - 1}" ${page === 1 ? 'disabled' : ''}>이전</button><span>${page} / ${totalPages}</span><button data-page="${page + 1}" ${page === totalPages ? 'disabled' : ''}>다음</button></nav>` : '<p class="catalog-empty">검색 조건에 맞는 분자가 없습니다.</p>';
   };
   const renderDetail = () => {
     const currentResults = filtered();
-    const record = currentResults.find((item) => item.id === selected) ?? currentResults[0];
+    const record = currentResults.find((item) => item.pubchemCid === selected) ?? currentResults[0];
     if (!record) { selected = null; detail.innerHTML = '<p class="catalog-empty">현재 검색 결과에서 분자를 선택하세요.</p>'; return; }
-    selected = record.id;
-    detail.innerHTML = `<div class="catalog-detail-head"><span class="catalog-category ${record.category}">${CATEGORY_LABEL[record.category] ?? record.category}</span><button class="catalog-favourite ${favourites.has(record.id) ? 'saved' : ''}" data-favourite="${record.id}">♥ 저장</button></div><h2>${escapeHtml(label(record))}</h2><p class="catalog-iupac">${escapeHtml(record.name)}</p>${structureImageMarkup(record, { detail: true })}<div class="catalog-formula">${escapeHtml(record.molecularFormula ?? '—')}</div><dl class="catalog-properties"><div><dt>분자량</dt><dd>${mass(record)}</dd></div><div><dt>CAS</dt><dd>${escapeHtml(record.casNumber ?? '—')}</dd></div><div><dt>XlogP</dt><dd>${escapeHtml(record.xlogp ?? '—')}</dd></div><div><dt>극성 표면적</dt><dd>${record.topologicalPolarSurfaceArea ? `${escapeHtml(record.topologicalPolarSurfaceArea)} Å²` : '—'}</dd></div>${(record.boilingPoint ?? '') !== '' ? `<div><dt>끓는점</dt><dd>${escapeHtml(record.boilingPoint)}</dd></div>` : ''}${(record.meltingPoint ?? '') !== '' ? `<div><dt>녹는점</dt><dd>${escapeHtml(record.meltingPoint)}</dd></div>` : ''}${(record.density ?? '') !== '' ? `<div><dt>밀도</dt><dd>${escapeHtml(record.density)}</dd></div>` : ''}${(record.solubility ?? '') !== '' ? `<div><dt>용해도</dt><dd>${escapeHtml(record.solubility)}</dd></div>` : ''}</dl><p class="catalog-smiles-label">Connectivity SMILES</p><code class="catalog-smiles">${escapeHtml(record.canonicalSmiles ?? '—')}</code><div class="catalog-detail-actions"><button data-compare="${record.id}" class="${compare.has(record.id) ? 'selected' : ''}">${compare.has(record.id) ? '비교에서 제거' : '비교에 추가'}</button><button data-load="${record.id}">조립 도구로 불러오기</button></div><a href="${escapeHtml(record.sourceUrl)}" target="_blank" rel="noreferrer">PubChem 원본 레코드 ↗</a>`;
+    selected = record.pubchemCid;
+    detail.innerHTML = `<div class="catalog-detail-head"><span class="catalog-category ${record.category}">${CATEGORY_LABEL[record.category] ?? record.category}</span><button class="catalog-favourite ${favourites.has(record.pubchemCid) ? 'saved' : ''}" data-favourite="${record.pubchemCid}">♥ 저장</button></div><h2>${escapeHtml(label(record))}</h2><p class="catalog-iupac">${escapeHtml(record.name)}</p>${structureImageMarkup(record, { detail: true })}<div class="catalog-formula">${escapeHtml(record.molecularFormula ?? '—')}</div><dl class="catalog-properties"><div><dt>분자량</dt><dd>${mass(record)}</dd></div><div><dt>CAS</dt><dd>${escapeHtml(record.casNumber ?? '—')}</dd></div><div><dt>XlogP</dt><dd>${escapeHtml(record.xlogp ?? '—')}</dd></div><div><dt>극성 표면적</dt><dd>${record.topologicalPolarSurfaceArea ? `${escapeHtml(record.topologicalPolarSurfaceArea)} Å²` : '—'}</dd></div>${(record.boilingPoint ?? '') !== '' ? `<div><dt>끓는점</dt><dd>${escapeHtml(record.boilingPoint)}</dd></div>` : ''}${(record.meltingPoint ?? '') !== '' ? `<div><dt>녹는점</dt><dd>${escapeHtml(record.meltingPoint)}</dd></div>` : ''}${(record.density ?? '') !== '' ? `<div><dt>밀도</dt><dd>${escapeHtml(record.density)}</dd></div>` : ''}${(record.solubility ?? '') !== '' ? `<div><dt>용해도</dt><dd>${escapeHtml(record.solubility)}</dd></div>` : ''}</dl><p class="catalog-smiles-label">Connectivity SMILES</p><code class="catalog-smiles">${escapeHtml(record.canonicalSmiles ?? '—')}</code><div class="catalog-detail-actions"><button data-compare="${record.pubchemCid}" class="${compare.has(record.pubchemCid) ? 'selected' : ''}">${compare.has(record.pubchemCid) ? '비교에서 제거' : '비교에 추가'}</button><button data-load="${record.pubchemCid}">조립 도구로 불러오기</button></div><a href="${escapeHtml(record.sourceUrl)}" target="_blank" rel="noreferrer">PubChem 원본 레코드 ↗</a>`;
   };
   const render = () => { renderCards(); renderDetail(); updateCompare(); };
+  // 옛 목록의 행 id는 Supabase 응답이 있어야 CID로 바꿀 수 있다. 동봉 카탈로그로 열린 날에는 그대로 둔다.
+  const migrateFavourites = () => {
+    const old = getStoredIds(OLD_FAVORITES_KEY);
+    const moved = records.filter((record) => record.id !== undefined && old.has(record.id));
+    if (!moved.length) return;
+    moved.forEach((record) => favourites.add(record.pubchemCid));
+    persistIds(FAVORITES_KEY, favourites);
+    try { localStorage.removeItem(OLD_FAVORITES_KEY); } catch { /* 다음 방문에 다시 옮겨도 결과는 같다 */ }
+  };
   const load = async () => {
     if (loaded) return;
     status.textContent = '카탈로그를 불러오는 중…';
-    try { const data = await loadCatalogData(); records = data.records; status.textContent = `${data.source} · ${records.length}종`; loaded = true; render(); }
+    try { const data = await loadCatalogData(); records = data.records; status.textContent = `${data.source} · ${records.length}종`; loaded = true; migrateFavourites(); render(); }
     catch { status.textContent = '카탈로그를 불러오지 못했습니다.'; }
   };
   const showCompare = () => {
-    const picked = records.filter((record) => compare.has(record.id));
+    const picked = records.filter((record) => compare.has(record.pubchemCid));
     detail.innerHTML = `<div class="catalog-detail-head"><span class="catalog-category">비교</span><button data-clear-compare>선택 해제</button></div><h2>분자 비교</h2><div class="catalog-comparison">${['분자식', '분자량', 'XlogP', '끓는점', '녹는점', '밀도', '용해도'].map((property) => `<div class="catalog-comparison-row"><strong>${property}</strong>${picked.map((record) => `<span><b>${escapeHtml(label(record))}</b>${escapeHtml(property === '분자식' ? record.molecularFormula : property === '분자량' ? mass(record) : property === 'XlogP' ? record.xlogp : property === '끓는점' ? record.boilingPoint : property === '녹는점' ? record.meltingPoint : property === '밀도' ? record.density : record.solubility) || '—'}</span>`).join('')}</div>`).join('')}</div>`;
   };
   openButton.addEventListener('click', async () => { dialog.showModal(); await load(); });
@@ -295,10 +308,10 @@ export function initCatalog() {
     else if (target.dataset.compare !== undefined) toggleCompare(id);
     else if (target.dataset.load !== undefined) {
       target.disabled = true; target.textContent = '구조 불러오는 중…';
-      const molecule = await getSdfMolecule(records.find((record) => record.id === id), (text) => { target.textContent = text; });
+      const molecule = await getSdfMolecule(records.find((record) => record.pubchemCid === id), (text) => { target.textContent = text; });
       if (!molecule) { window.alert('PubChem 구조 데이터를 불러오지 못했습니다.'); }
       else if (!molecule.atoms.every((atom) => SUPPORTED_ELEMENTS.has(atom.el))) { window.alert('이 분자는 현재 조립 도구가 지원하지 않는 원소를 포함합니다. 카탈로그 상세·비교는 계속 이용할 수 있습니다.'); }
-      else { document.dispatchEvent(new CustomEvent('mol-craft-catalog-load', { detail: { molecule, name: label(records.find((record) => record.id === id)) } })); dialog.close(); }
+      else { document.dispatchEvent(new CustomEvent('mol-craft-catalog-load', { detail: { molecule, name: label(records.find((record) => record.pubchemCid === id)) } })); dialog.close(); }
       target.disabled = false; target.textContent = '조립 도구로 불러오기';
     }
   });

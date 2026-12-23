@@ -1,8 +1,7 @@
 // 학습 스테이지를 실제 브라우저에서 끝까지 푼다. 정답 조작은 test/solutions에서 읽으므로 월드가 늘어도 고칠 필요가 없다.
 // 사용: node scripts/verify-stages.cjs [월드ID…] [--shots 폴더]   예) node scripts/verify-stages.cjs w1 w2
-// playwright가 전역 설치된 환경에서만 실행한다(저장소 의존성이 아니며 CI에서 돌리지 않는다).
+// 전역 설치된 playwright가 필요하다(저장소 의존성이 아니다). CI는 월드를 나눠 돌린다.
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
 const { createServer } = require('node:http');
 const { existsSync, mkdirSync, readdirSync, readFileSync, statSync } = require('node:fs');
 const path = require('node:path');
@@ -14,7 +13,6 @@ const args = process.argv.slice(2);
 const flag = args.indexOf('--shots');
 const shots = flag === -1 ? null : args.splice(flag, 2)[1];
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.webmanifest': 'application/json' };
-const CDN = 'https://cdn.jsdelivr.net/npm/3dmol@3.0.0/build/3Dmol-min.js';
 const load = async (file) => import(pathToFileURL(path.join(root, file)));
 
 const server = createServer((req, res) => {
@@ -34,15 +32,12 @@ const server = createServer((req, res) => {
   if (shots) mkdirSync(shots, { recursive: true });
 
   await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
-  // 브라우저는 프록시 밖이라 CDN에 닿지 못할 수 있어 curl로 한 번 받아 대신 내준다.
-  const lib = execFileSync('curl', ['-sSfL', CDN], { maxBuffer: 1e8 });
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
   try {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })).newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
-    await page.route(CDN, (route) => route.fulfill({ body: lib, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
     // 모듈 안의 viewer/state는 전역이 아니므로 검증용으로만 노출한다.
     await page.route('**/src/app.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `${readFileSync(path.join(root, 'src/app.js'), 'utf8')}\nwindow.__probe = { state, viewer };` }));
     await page.goto(`http://127.0.0.1:${server.address().port}/`);

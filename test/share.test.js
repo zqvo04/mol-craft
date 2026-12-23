@@ -26,6 +26,17 @@ test('putShared가 네트워크 실패에서 null을 반환한다', async () => 
   assert.equal(await putShared('zABC', '', { fetchImpl: boom }), null);
 });
 
+test('표가 아니라 함수로만 읽고 쓴다', async () => {
+  const calls = [];
+  const spy = async (url, options) => { calls.push([new URL(url).pathname, options.method, Object.keys(JSON.parse(options.body))]); return okFetch([])(); };
+  await putShared('zABC', '', { fetchImpl: spy });
+  await getShared('abcdefghij', { fetchImpl: spy });
+  assert.deepEqual(calls, [
+    ['/rest/v1/rpc/put_shared', 'POST', ['p_id', 'p_payload', 'p_title']],
+    ['/rest/v1/rpc/get_shared', 'POST', ['p_id']],
+  ]);
+});
+
 test('getShared가 행을 반환하고, 없으면 null', async () => {
   assert.deepEqual(
     await getShared('abcdefghij', { fetchImpl: okFetch([{ payload: 'zX', title: 't' }]) }),

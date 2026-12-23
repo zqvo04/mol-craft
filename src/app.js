@@ -61,9 +61,7 @@ function saveLocal() {
 }
 
 function restoreLocal() {
-  const raw = localStorage.getItem(LS_KEY);
-  if (!raw) return null;
-  try { return decodeState(raw); } catch { return null; }
+  try { return decodeState(localStorage.getItem(LS_KEY)); } catch { return null; } // 저장본 없음·손상·저장소 차단
 }
 
 // 파괴적 조작(붙이기/삭제/복제) 직전에만 스냅샷을 남긴다. 구조 전체를 문자열로
@@ -117,8 +115,9 @@ function redo() {
 const viewer = $3Dmol.createViewer(document.getElementById('viewer'), {
   backgroundColor: getComputedStyle(document.body).backgroundColor,
 });
+if (!viewer) throw new Error('3D 뷰어를 만들지 못했습니다'); // boot.js가 이 오류를 받아 안내를 띄운다.
 
-// 다크모드 토글(비-모듈 인라인 스크립트, index.html)이 테마를 바꾸면 쏘는 이벤트.
+// 다크모드 토글(src/theme.js)이 테마를 바꾸면 쏘는 이벤트.
 // setStyle의 colorfunc와 달리 배경색은 생성 시 옵션이라 직접 갱신해줘야 한다.
 document.addEventListener('mol-craft-theme-change', () => {
   viewer.setBackgroundColor(getComputedStyle(document.body).backgroundColor);
@@ -2200,27 +2199,25 @@ initStages({
 });
 
 // 진입 시 우선순위: URL 해시 > localStorage > 기본 프리셋. 손상된 링크/저장값은
-// 조용히 무시하고 다음 우선순위로 넘어간다.
+// 다음 우선순위로 넘어간다(링크는 알리고, 저장값은 조용히).
 // decodeStateAsync는 압축 해시일 때만 실제로 await하며(비압축·해시 없음 경로는
 // 동기로 즉시 완료), 두 분기 모두 checkSnaps()/render()를 정확히 한 번만 호출해
 // 잘못된 분자가 먼저 그려지는 플래시를 막는다.
 async function restoreOnLoad() {
-  if (location.hash.startsWith('#g=')) {
-    const row = await getShared(location.hash.slice(3));
-    if (row) {
-      try { state.mol = await decodeStateAsync(row.payload); } catch { /* 손상된 데이터는 무시 */ }
-    } else {
-      toast('공유 구조를 찾을 수 없습니다', 'err');
-    }
-  } else if (location.hash.startsWith('#s=')) {
-    try { state.mol = await decodeStateAsync(location.hash.slice(3)); } catch { /* 손상된 링크는 무시 */ }
-  } else {
-    state.mol = restoreLocal() ?? state.mol;
+  const [, kind, value] = location.hash.match(/^#([gs])=(.*)$/s) ?? [];
+  let linked = null;
+  if (kind) {
+    try { linked = await decodeStateAsync(kind === 'g' ? (await getShared(value)).payload : value); }
+    catch { /* 아래에서 알린다 */ }
   }
+  state.mol = linked ?? restoreLocal() ?? state.mol;
   // 초기 로드 시점의 VSEPR 만족 상태를 baseline으로 기록해, 이후 첫 실제 클릭에서
   // 이미 완성돼 있던 중심이 오탐(false positive)으로 재발화하지 않게 한다.
   checkSnaps();
   render();
+  // checkSnaps의 '완성' 알림에 덮이지 않게 마지막에 알린다.
+  if (kind && !linked) toast('공유 구조를 열 수 없습니다. 링크가 손상됐거나 삭제됐을 수 있습니다', 'err');
+  document.documentElement.dataset.ready = ''; // boot.js의 시작 실패 안내를 끈다.
 }
 // 공유 링크를 받는 동안 스테이지에 들어가면 자리표시 분자가 저장본을 덮어쓰므로 끝난 뒤에 연다.
 restoreOnLoad().finally(() => { $('stage-open').disabled = false; });

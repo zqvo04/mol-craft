@@ -1,6 +1,5 @@
 import { SUPABASE } from './config.js';
 
-const TABLE = 'shared_structures';
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
 export const isShareEnabled = () => Boolean(SUPABASE.url && SUPABASE.key);
@@ -21,15 +20,16 @@ const headers = () => ({
 // 공개 갤러리 목록은 제거했다: 익명 삽입 제목이 검수 없이 학생에게 노출되는 경로였다.
 // 공유 계층의 모든 함수는 예외를 밖으로 던지지 않는다.
 // 네트워크 없음 / 프로젝트 일시정지 / 키 미설정은 전부 정상적인 폴백 상황이다.
+const rpc = (name, body, fetchImpl) => fetchImpl(`${SUPABASE.url}/rest/v1/rpc/${name}`, {
+  method: 'POST', headers: headers(), body: JSON.stringify(body),
+});
+
+// 표는 직접 열지 않고 supabase/short_links.sql의 함수로만 읽고 쓴다.
 export async function putShared(payload, title = '', { fetchImpl = fetch } = {}) {
   if (!isShareEnabled()) return null;
   const id = newShareId();
   try {
-    const res = await fetchImpl(`${SUPABASE.url}/rest/v1/${TABLE}`, {
-      method: 'POST',
-      headers: { ...headers(), Prefer: 'return=minimal' },
-      body: JSON.stringify({ id, title: title.slice(0, 80), payload }),
-    });
+    const res = await rpc('put_shared', { p_id: id, p_payload: payload, p_title: title.slice(0, 80) }, fetchImpl);
     return res.ok ? id : null;
   } catch { return null; }
 }
@@ -37,10 +37,7 @@ export async function putShared(payload, title = '', { fetchImpl = fetch } = {})
 export async function getShared(id, { fetchImpl = fetch } = {}) {
   if (!isShareEnabled() || !/^[a-z0-9]{10}$/.test(id)) return null;
   try {
-    const res = await fetchImpl(
-      `${SUPABASE.url}/rest/v1/${TABLE}?id=eq.${id}&select=payload,title&limit=1`,
-      { headers: headers() },
-    );
+    const res = await rpc('get_shared', { p_id: id }, fetchImpl);
     if (!res.ok) return null;
     const rows = await res.json();
     return rows[0] ?? null;
