@@ -25,12 +25,6 @@ const heavyAtoms = (mol) => mol.atoms.map((a, i) => i).filter((i) => mol.atoms[i
 const heavyNeighbors = (mol, i) => neighbors(mol, i).filter((n) => mol.atoms[n].el !== 'H');
 // findRings는 model.js로 옮겼다(aromatize와 공유) — 여기서는 그대로 import해 쓴다.
 
-function centroid(pos) {
-  let x = 0, y = 0;
-  for (const p of pos.values()) { x += p[0]; y += p[1]; }
-  return pos.size ? [x / pos.size, y / pos.size] : [0, 0];
-}
-
 // 이미 배치된 구조 오른쪽 빈 자리(연결 안 된 새 고리계 배치용).
 function nextFreeSpot(pos) {
   if (pos.size === 0) return [0, 0];
