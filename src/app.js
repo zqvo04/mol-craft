@@ -55,10 +55,14 @@ let stageSession = null; // 학습 스테이지 중이면 콜백과 자유 조�
 function saveLocal() {
   clearTimeout(saveTimer);
   if (stageSession) return; // 스테이지 분자가 사용자의 작업을 덮어쓰지 않게 한다.
-  saveTimer = setTimeout(() => {
-    try { localStorage.setItem(LS_KEY, encodeState(state.mol)); }
-    catch { /* 용량 초과·프라이빗 모드 등은 무시한다. 저장 실패가 앱을 막으면 안 된다. */ }
-  }, 400);
+  saveTimer = setTimeout(() => writeLocal(state.mol), 400);
+}
+// 공유 링크로 연 구조를 보고만 있는 동안(편집 전)에는 저장된 내 작업을 덮어쓰지 않는다.
+let linkOpen = false;
+function writeLocal(mol) {
+  if (linkOpen) return;
+  try { localStorage.setItem(LS_KEY, encodeState(mol)); }
+  catch { /* 용량 초과·프라이빗 모드 등은 무시한다. 저장 실패가 앱을 막으면 안 된다. */ }
 }
 
 function restoreLocal() {
@@ -68,6 +72,16 @@ function restoreLocal() {
 // 파괴적 조작(붙이기/삭제/복제) 직전에만 스냅샷을 남긴다. 구조 전체를 문자열로
 // 찍어 쌓는 방식이라 별도 명령 스택이 필요 없다 — io.encodeState가 이미 갖고 있다.
 const UNDO_LIMIT = 20;
+// 분자가 바뀌기 직전마다 불린다. 이전 분자의 리플레이를 버리고, 링크로 연 구조면 이제부터 내 작업으로
+// 저장한다 — 주소에 링크가 남아 있으면 새로고침이 편집 전 구조를 다시 연다.
+function leaveMolecule() {
+  state.trajectory = null;
+  $('replay').disabled = true;
+  $('replay-info').textContent = '구조 최적화를 실행하면 활성화됩니다';
+  if (linkOpen) history.replaceState(null, '', location.pathname + location.search);
+  linkOpen = false;
+}
+
 function pushUndo(label = '편집') {
   state.undoStack.push(encodeState(state.mol));
   state.undoLabels.push(label);
@@ -75,12 +89,14 @@ function pushUndo(label = '편집') {
   if (state.undoLabels.length > UNDO_LIMIT) state.undoLabels.shift();
   state.redoStack = [];
   state.redoLabels = [];
+  leaveMolecule();
   updateHistoryControls();
 }
 
 function restoreSnapshot(snap) {
   try { state.mol = decodeState(snap); }
   catch { toast('복원 실패', 'err'); return false; }
+  leaveMolecule();
   state.selection = [];
   state.snapState = {};
   state.pendingBond = null;
@@ -811,6 +827,7 @@ const REASON_MSG = {
   'unsupported-element': '지원하지 않는 원소입니다',
   'same-atom': '같은 원자입니다',
   'valence-full': '원자가가 가득 찼습니다 — 더 붙일 수 없습니다',
+  'aromatic': '방향족 고리의 결합은 단일·이중결합의 중간이라 차수를 바꿀 수 없습니다',
   'too-far': '너무 멀리 떨어진 원자입니다 — 가까운 원자끼리 이으세요',
   'anchor-valence': '이 앵커의 원자가가 가득 찼습니다 — 다른 원자나 결합 위치를 선택하세요',
   'template-valence': '선택한 구조 단위의 첨부 위치가 유효하지 않습니다',
@@ -935,8 +952,12 @@ function checkSnaps() {
   state.snapState = next;
 }
 
+let rotating = false; // 슬라이더를 한 번 끄는 동안 되돌리기는 한 단계만 쌓는다.
+$('dihedral').onchange = () => { rotating = false; };
 $('dihedral').oninput = (ev) => {
   if (state.selection.length !== 4) return;
+  if (!rotating) pushUndo('이면각 회전');
+  rotating = true;
   if (!setDihedral(state.mol, state.selection, Number(ev.target.value))) {
     toast('고리 결합은 회전할 수 없습니다', 'err');
     return;
@@ -945,6 +966,7 @@ $('dihedral').oninput = (ev) => {
 };
 
 $('minimize').onclick = () => {
+  pushUndo('구조 최적화');
   const r = minimize(state.mol, { recordTrajectory: true });
   state.trajectory = r.trajectory;
   const slider = $('replay');
@@ -984,10 +1006,16 @@ for (const [id, fn, ext] of [
   };
 }
 
+// 권한 거부·http 접속·긴 서버 대기 뒤에는 브라우저가 클립보드 쓰기를 막는다. 그때도 링크는 받을 수 있어야 한다.
+async function copyLink(url, message, kind) {
+  try { await navigator.clipboard.writeText(url); }
+  catch { window.prompt('자동으로 복사하지 못했습니다. 아래 링크를 직접 복사하세요', url); return; }
+  toast(message, kind);
+}
+
 $('share').onclick = async () => {
   const url = `${location.origin}${location.pathname}#s=${await encodeStateAsync(state.mol)}`;
-  await navigator.clipboard.writeText(url);
-  toast('링크 복사됨');
+  await copyLink(url, '링크 복사됨');
 };
 
 // 단축 링크: 실패하면 해시 링크로 조용히 폴백한다. 사용자는 어쨌든 링크를 얻는다.
@@ -998,8 +1026,7 @@ $('share-short').onclick = async () => {
   const url = id
     ? `${location.origin}${location.pathname}#g=${id}`
     : `${location.origin}${location.pathname}#s=${payload}`;
-  await navigator.clipboard.writeText(url);
-  toast(id ? '단축 링크 복사됨' : '서버 응답 없음 — 전체 링크로 복사됨', id ? 'ok' : 'err');
+  await copyLink(url, id ? '단축 링크 복사됨' : '서버 응답 없음 — 전체 링크로 복사됨', id ? 'ok' : 'err');
 };
 
 
@@ -1982,15 +2009,16 @@ $('view2d').onclick = () => {
 // 누른 버튼이 분자를 영구히 바꾸는 건(되돌리기 스냅샷도 없었다) 사용자가 예상할 수 없다.
 // 이제는 이 버튼을 눌러야만 채워지고, Ctrl+Z로 되돌릴 수 있다.
 $('fill-h').onclick = () => {
-  const before = state.mol.atoms.length;
-  pushUndo();
-  syncHydrogens(state.mol);
-  const added = state.mol.atoms.length - before;
-  if (added === 0) { state.undoStack.pop(); toast('채울 빈 자리가 없습니다'); return; }
+  const filled = decodeState(encodeState(state.mol));
+  const { added, removed } = syncHydrogens(filled);
+  if (!added && !removed) { toast('채울 빈 자리가 없습니다'); return; }
+  pushUndo('수소 채우기');
+  state.mol = filled;
+  if (removed) state.selection = []; // 원자 번호가 밀린다.
   minimize(state.mol, { maxSteps: 120 });
   checkSnaps();
   render();
-  toast(`수소 ${added}개 추가`);
+  toast(`수소 ${[added && `${added}개 추가`, removed && `${removed}개 제거`].filter(Boolean).join(' · ')}`);
 };
 
 // 네이티브 <select>의 열린 목록은 OS가 그려서 유리 패널 스타일을 입힐 수 없다
@@ -2043,6 +2071,7 @@ function renderPresetOptions() {
 }
 renderPresetOptions();
 $('preset').onchange = (ev) => {
+  pushUndo('예제 변경');
   state.mol = loadPreset(ev.target.value);
   state.selection = [];
   state.snapState = {};
@@ -2065,7 +2094,7 @@ document.addEventListener('mol-craft-catalog-load', (event) => {
   if (!molecule?.atoms?.length) return;
   if (stageSession) { // 스테이지 중에 늦게 도착하면 저장만 해 두고 나갈 때 불러온다.
     stageSession.arrived = event.detail;
-    try { localStorage.setItem(LS_KEY, encodeState(molecule)); } catch { /* 저장 불가여도 나갈 때 불러온다 */ }
+    writeLocal(molecule);
     return;
   }
   pushUndo();
@@ -2160,7 +2189,7 @@ function stageFit() {
 initStages({
   begin(session) {
     clearTimeout(saveTimer);
-    try { localStorage.setItem(LS_KEY, encodeState(state.mol)); } catch { /* 저장 불가여도 메모리의 saved로 복원한다 */ }
+    writeLocal(state.mol);
     const { tool, flat } = state;
     if (flat) $('view2d').click();
     setTool('view');
@@ -2172,7 +2201,7 @@ initStages({
     viewer.resize();
   },
   end() {
-    const { saved, view, arrived } = stageSession;
+    const { saved, view, arrived, linked } = stageSession;
     stagePreview([]);
     stageSession = null;
     delete document.body.dataset.stage;
@@ -2183,6 +2212,7 @@ initStages({
     viewer.setView(view);
     if (arrived) document.dispatchEvent(new CustomEvent('mol-craft-catalog-load', { detail: arrived }));
     else if (saved.flat) $('view2d').click();
+    if (linked) openPastedLink();
   },
   load(mol, keepView) { state.mol = mol; firstRender = !keepView; },
   refresh() {
@@ -2222,21 +2252,56 @@ initStages({
 // 동기로 즉시 완료), 두 분기 모두 checkSnaps()/render()를 정확히 한 번만 호출해
 // 잘못된 분자가 먼저 그려지는 플래시를 막는다.
 async function restoreOnLoad() {
-  const [, kind, value] = location.hash.match(/^#([gs])=(.*)$/s) ?? [];
-  let linked = null;
-  if (kind) {
-    try { linked = await decodeStateAsync(kind === 'g' ? (await getShared(value)).payload : value); }
-    catch { /* 아래에서 알린다 */ }
+  const linked = await readLink();
+  const local = restoreLocal();
+  if (linked && local) {
+    state.mol = local;
+    pushUndo('공유 구조 열기');
   }
-  state.mol = linked ?? restoreLocal() ?? state.mol;
+  state.mol = linked ?? local ?? state.mol;
+  linkOpen = Boolean(linked);
   // 초기 로드 시점의 VSEPR 만족 상태를 baseline으로 기록해, 이후 첫 실제 클릭에서
   // 이미 완성돼 있던 중심이 오탐(false positive)으로 재발화하지 않게 한다.
   checkSnaps();
   render();
   // checkSnaps의 '완성' 알림에 덮이지 않게 마지막에 알린다.
-  if (kind && !linked) toast('공유 구조를 열 수 없습니다. 링크가 손상됐거나 삭제됐을 수 있습니다', 'err');
+  if (linked === null) toast(LINK_ERROR, 'err');
+  else if (linked && local) announceLink();
   document.documentElement.dataset.ready = ''; // boot.js의 시작 실패 안내를 끈다.
 }
+
+const LINK_ERROR = '공유 구조를 열 수 없습니다. 링크가 손상됐거나 삭제됐을 수 있습니다';
+const announceLink = () => toast('공유 구조를 열었습니다', 'ok', { actionLabel: '내 작업으로 돌아가기', action: undo });
+
+// 주소의 공유 구조. 링크가 없으면 undefined, 열 수 없으면 null.
+async function readLink() {
+  const [, kind, value] = location.hash.match(/^#([gs])=(.*)$/s) ?? [];
+  if (!kind) return undefined;
+  try { return await decodeStateAsync(kind === 'g' ? (await getShared(value)).payload : value); }
+  catch { return null; }
+}
+
+// 이미 열린 탭에 링크를 붙여 넣으면 문서를 다시 읽지 않고 해시만 바뀐다.
+async function openPastedLink() {
+  const { hash } = location;
+  const linked = stageSession ? undefined : await readLink();
+  if (stageSession) { stageSession.linked = true; return; } // 스테이지 분자를 바꾸지 않고 나갈 때 연다.
+  if (linked === undefined || location.hash !== hash) return;
+  if (!linked) { toast(LINK_ERROR, 'err'); return; }
+  writeLocal(state.mol);
+  linkOpen = false; // 보고 있던 링크에서 넘어와도 새 주소를 지우지 않게 한다.
+  pushUndo('공유 구조 열기');
+  state.mol = linked;
+  linkOpen = true;
+  state.selection = [];
+  state.snapState = {};
+  state.pendingBond = null;
+  firstRender = true;
+  checkSnaps();
+  render();
+  announceLink();
+}
+window.addEventListener('hashchange', openPastedLink);
 // 공유 링크를 받는 동안 스테이지에 들어가면 자리표시 분자가 저장본을 덮어쓰므로 끝난 뒤에 연다.
 restoreOnLoad().finally(() => { $('stage-open').disabled = false; });
 

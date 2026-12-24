@@ -109,13 +109,14 @@ export const PRESETS = {
   },
   glycine_tripeptide: {
     name: 'Gly-Gly-Gly 트라이펩타이드',
-    addHydrogens: true, // 중원자 12개만 두고 loadPreset이 syncHydrogens로 H₂N–CH₂–CO–NH–CH₂–CO–NH–CH₂–COOH의 H를 채운다
+    addHydrogens: true, // 중원자 13개만 두고 loadPreset이 syncHydrogens로 H₂N–CH₂–CO–NH–CH₂–CO–NH–CH₂–COOH의 H를 채운다
     atoms: [
       ['N', [0.0, 1.0, 0.0]], ['C', [1.1, 0.1, 0.0]], ['C', [2.4, 0.7, 0.2]], ['O', [3.4, 0.1, 0.2]],
       ['N', [2.3, 2.0, 0.0]], ['C', [3.5, 2.8, -0.5]], ['C', [4.8, 2.0, 0.1]], ['O', [5.9, 2.5, 0.1]],
       ['N', [4.7, 0.7, -0.1]], ['C', [5.9, -0.2, 0.5]], ['C', [7.2, 0.6, -0.2]], ['O', [8.3, 0.1, -0.2]],
+      ['O', [7.0, 1.8, -0.8]],
     ],
-    bonds: [[0, 1], [1, 2], [2, 3, 2], [2, 4], [4, 5], [5, 6], [6, 7, 2], [6, 8], [8, 9], [9, 10], [10, 11, 2]],
+    bonds: [[0, 1], [1, 2], [2, 3, 2], [2, 4], [4, 5], [5, 6], [6, 7, 2], [6, 8], [8, 9], [9, 10], [10, 11, 2], [10, 12]],
     note: '중앙 글리신의 φ/ψ와 라마찬드란형 좌표를 관찰하는 중성 Gly-Gly-Gly(전체 H 명시) · 실제 쯔비터이온/수소결합은 미표현',
   },
   glycine_zwitterion: {
@@ -134,7 +135,7 @@ export const PRESETS = {
       ['N', [-1.55, -1.55, 0], 0, 'adenine'], ['C', [-2.35, -0.72, 0], 0, 'adenine'], ['N', [-2.35, 0.72, 0], 0, 'adenine'], ['C', [-1.40, 0.00, 0], 0, 'adenine'], ['C', [-0.70, 1.21, 0], 0, 'adenine'], ['N', [0.70, 1.21, 0], 0, 'adenine'], ['C', [1.40, 0.00, 0], 0, 'adenine'], ['N', [0.70, -1.21, 0], 0, 'adenine'], ['C', [-0.70, -1.21, 0], 0, 'adenine'], ['N', [-0.70, 2.35, 0], 0, 'adenine'],
       ['C', [-0.15, -2.70, 0]], ['O', [1.05, -2.12, 0]], ['C', [1.85, -3.15, 0]], ['C', [1.10, -4.35, 0]], ['C', [-0.25, -4.00, 0]], ['C', [2.70, -1.95, 0]], ['O', [3.75, -2.65, 0]], ['P', [4.95, -1.85, 0]], ['O', [6.05, -2.55, 0], -1], ['O', [5.25, -0.45, 0], -1], ['O', [4.20, -2.85, 0]],
     ],
-    bonds: [[6, 5], [5, 4], [4, 3, 2], [3, 8], [8, 7, 2], [7, 6], [3, 2], [2, 1, 2], [1, 0], [0, 8], [4, 9], [0, 10], [10, 11], [11, 12], [12, 13], [13, 14], [14, 10], [12, 15], [15, 16], [16, 17], [17, 18], [17, 19], [17, 20]],
+    bonds: [[6, 5], [5, 4, 2], [4, 3], [3, 8, 2], [8, 7], [7, 6, 2], [3, 2], [2, 1, 2], [1, 0], [0, 8], [4, 9], [0, 10], [10, 11], [11, 12], [12, 13], [13, 14], [14, 10], [12, 15], [15, 16], [16, 17], [17, 18], [17, 19], [17, 20]],
     note: '아데노신 5′-모노인산염의 골격 모식도 · 인산 음전하와 5′ 방향을 관찰하며 pKa·용매화는 계산하지 않음',
   },
 };
@@ -244,7 +245,7 @@ function removeAttachedHydrogen(template, atomIndex) {
 
 function aromaticPyrimidine() {
   const template = hexRing(1.40, 1.08, false);
-  for (const index of [3, 4]) {
+  for (const index of [3, 5]) {
     template.atoms[index][0] = 'N';
     template.atoms[index][2] = 'N_R';
     removeAttachedHydrogen(template, index);
@@ -259,7 +260,7 @@ function aromaticImidazole() {
   const bonds = [];
   for (let k = 0; k < size; k++) {
     const theta = (k * 2 * Math.PI) / size;
-    const el = k === 3 || k === 4 ? 'N' : 'C';
+    const el = k === 2 || k === 4 ? 'N' : 'C';
     atoms.push([el, [radius * Math.cos(theta), radius * Math.sin(theta), 0], el === 'N' ? 'N_R' : 'C_R']);
   }
   for (let k = 0; k < size; k++) bonds.push([k, (k + 1) % size, 1.5]);
@@ -269,24 +270,24 @@ function aromaticImidazole() {
     const idx = atoms.push(['H', add(p, scale(unit(p), 1.08)), 'H_']) - 1;
     bonds.push([k, idx, 1]);
   }
-  return { atoms, bonds, attachType: 'C_R', aromaticLonePairs: [3] };
+  return { atoms, bonds, attachType: 'C_R', aromaticLonePairs: [2] };
 }
 
 function aromaticPurine() {
   // 6원 피리미딘과 5원 이미다졸이 융합한 9원자 골격이다. 모든 결합을 1.5로 표시해
-  // 평면 공명을 드러내되, 공유 원자 3/4는 model.valenceUsed에서 교육용 보정을 적용한다.
+  // 평면 공명을 드러낸다. 수소는 두 탄소와 피롤형 질소(8)에만 있다.
   const atoms = [
     ['C', [1.40, 0.00, 0], 'C_R'], ['N', [0.70, 1.21, 0], 'N_R'], ['C', [-0.70, 1.21, 0], 'C_R'],
     ['C', [-1.40, 0.00, 0], 'C_R'], ['C', [-0.70, -1.21, 0], 'C_R'], ['N', [0.70, -1.21, 0], 'N_R'],
     ['N', [-2.35, 0.72, 0], 'N_R'], ['C', [-2.35, -0.72, 0], 'C_R'], ['N', [-1.55, -1.55, 0], 'N_R'],
   ];
   const bonds = [[0, 1, 1.5], [1, 2, 1.5], [2, 3, 1.5], [3, 4, 1.5], [4, 5, 1.5], [5, 0, 1.5], [3, 6, 1.5], [6, 7, 1.5], [7, 8, 1.5], [8, 4, 1.5]];
-  for (const index of [1, 2, 5, 6, 7]) {
+  for (const index of [2, 7, 8]) {
     const p = atoms[index][1];
     const h = atoms.push(['H', add(p, scale(unit(p), 1.08)), 'H_']) - 1;
     bonds.push([index, h, 1]);
   }
-  return { atoms, bonds, attachType: 'C_R', aromaticLonePairs: [8], aromaticFusedAtoms: [3, 4], aromaticPiContributions: { 8: 2 } };
+  return { atoms, bonds, attachType: 'C_R', aromaticLonePairs: [8], aromaticPiContributions: { 8: 2 } };
 }
 
 function pyrimidineNucleobase(key) {
@@ -325,7 +326,7 @@ function purineNucleobase(key) {
     ['C', [1.40, 0.00, 0], 'C_2'], ['N', [0.70, -1.21, 0], 'N_R'], ['C', [-0.70, -1.21, 0], 'C_R'],
   ];
   const bonds = key === 'adenine'
-    ? [[6, 5, 1], [5, 4, 1], [4, 3, 2], [3, 8, 1], [8, 7, 2], [7, 6, 1], [3, 2, 1], [2, 1, 2], [1, 0, 1], [0, 8, 1]]
+    ? [[6, 5, 1], [5, 4, 2], [4, 3, 1], [3, 8, 2], [8, 7, 1], [7, 6, 2], [3, 2, 1], [2, 1, 2], [1, 0, 1], [0, 8, 1]]
     : [[6, 5, 1], [5, 4, 1], [4, 3, 1], [3, 8, 2], [8, 7, 1], [7, 6, 2], [3, 2, 1], [2, 1, 2], [1, 0, 1], [0, 8, 1]];
   const attachAmino = (ringIndex) => {
     const p = atoms[ringIndex][1];
@@ -339,7 +340,7 @@ function purineNucleobase(key) {
     const oxygen = atoms.push(['O', add(p, scale(unit(p), 1.23)), 'O_2']) - 1;
     bonds.push([4, oxygen, 2]);
   }
-  return { atoms, bonds, attachType: 'N_R', nucleobase: key, aromaticFusedAtoms: [3, 8] };
+  return { atoms, bonds, attachType: 'N_R', nucleobase: key };
 }
 
 function aromaticFuran() {
@@ -484,7 +485,6 @@ export function insertRingTemplate(mol, anchorIdx, template, slotDir, twistDeg =
       mol.atoms[idx].aromaticLonePair = true;
       mol.atoms[idx].aromaticPiContribution = 2;
     }
-    if (template.aromaticFusedAtoms?.includes(templateIndex)) mol.atoms[idx].aromaticFused = true;
     if (template.aromaticPiContributions?.[templateIndex]) mol.atoms[idx].aromaticPiContribution = template.aromaticPiContributions[templateIndex];
     if (template.nucleobase) mol.atoms[idx].nucleobase = template.nucleobase;
     return idx;

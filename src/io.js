@@ -1,4 +1,5 @@
-import { MAX_VALENCE } from './params.js';
+import { MAX_VALENCE, UFF_PARAMS } from './params.js';
+import { aromatize, kekulize, kekulized } from './model.js';
 
 const f4 = (x) => x.toFixed(4).padStart(10);
 
@@ -24,7 +25,7 @@ export function toMolBlock(mol, title = 'mol-craft') {
   for (const a of mol.atoms) {
     L.push(`${f4(a.pos[0])}${f4(a.pos[1])}${f4(a.pos[2])} ${a.el.padEnd(3)} 0  0  0  0  0  0  0  0  0  0  0  0`);
   }
-  for (const b of mol.bonds) {
+  for (const b of kekulized(mol).bonds) {
     L.push(`${String(b.i + 1).padStart(3)}${String(b.j + 1).padStart(3)}${String(b.order).padStart(3)}  0  0  0  0`);
   }
   const charged = mol.atoms
@@ -63,17 +64,22 @@ export function toPDB(mol) {
 const b64url = (s) => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64url = (s) => atob(s.replace(/-/g, '+').replace(/_/g, '/'));
 
+const compact = (mol) => JSON.stringify({
+  a: mol.atoms.map((x) => [x.el, ...x.pos.map((v) => Math.round(v * 1000) / 1000), Number.isFinite(x.charge) ? Math.trunc(x.charge) : 0, x.nucleobase ?? null, x.stereoUnspecified ? 1 : 0,
+    x.type ?? null, x.aromaticLonePair ? 1 : 0, x.aromaticPiContribution ?? null]),
+  b: mol.bonds.map((x) => [x.i, x.j, x.order]),
+  ...(mol.educationalSketch ? { e: 1 } : {}),
+});
+
 export function encodeState(mol) {
-  const compact = {
-    a: mol.atoms.map((x) => [x.el, ...x.pos.map((v) => Math.round(v * 1000) / 1000), Number.isFinite(x.charge) ? Math.trunc(x.charge) : 0, x.nucleobase ?? null, x.stereoUnspecified ? 1 : 0]),
-    b: mol.bonds.map((x) => [x.i, x.j, x.order]),
-  };
-  return b64url(JSON.stringify(compact));
+  return b64url(compact(mol));
 }
 
 // 공유 링크와 저장본은 누구나 고쳐 쓸 수 있는 외부 입력이다. 원소 기호와 핵염기 이름은 화면에
 // HTML로 들어가므로, 정해진 값만 통과시켜 뒤의 계산·표시 코드가 다시 의심하지 않게 한다.
 const NUCLEOBASES = ['adenine', 'guanine', 'cytosine', 'thymine', 'uracil'];
+// UFF 타입 이름의 앞 두 글자는 원소다(C_R, Cl).
+const isTypeOf = (type, el) => Object.keys(UFF_PARAMS).includes(type) && type.slice(0, 2) === el.padEnd(2, '_');
 const LINK_MAX_ATOMS = 500;
 const LINK_MAX_BYTES = 200_000;
 
@@ -89,10 +95,22 @@ function toMolecule(o, maxAtoms = Infinity) {
       || ![1, 1.5, 2, 3].includes(order) || seen.has(key)) throw new Error('잘못된 결합');
     seen.add(key);
   }
-  return {
-    atoms: o.a.map(([el, x, y, z, charge = 0, nucleobase = null, unspecified = 0]) => ({ el, pos: [x, y, z], charge: Math.trunc(charge) || 0, ...(NUCLEOBASES.includes(nucleobase) ? { nucleobase } : {}), ...(unspecified ? { stereoUnspecified: true } : {}) })),
+  const mol = {
+    atoms: o.a.map(([el, x, y, z, charge = 0, nucleobase = null, unspecified = 0, type = null, lonePair = 0, pi = null]) => ({
+      el, pos: [x, y, z], charge: Math.trunc(charge) || 0,
+      ...(NUCLEOBASES.includes(nucleobase) ? { nucleobase } : {}), ...(unspecified ? { stereoUnspecified: true } : {}),
+      ...(isTypeOf(type, el) ? { type } : {}), ...(lonePair ? { aromaticLonePair: true } : {}), ...([0, 1, 2].includes(pi) ? { aromaticPiContribution: pi } : {}),
+    })),
     bonds: o.b.map(([i, j, order]) => ({ i, j, order })),
+    ...(o.e ? { educationalSketch: true } : {}),
   };
+  // 방향족 정보를 담지 않던 시절의 링크와 저장본은 결합 차수에서 다시 계산한다.
+  const aromatic = mol.bonds.filter((b) => b.order === 1.5);
+  if (aromatic.length && o.a.every((atom) => atom.length < 8)) {
+    kekulize(mol);
+    aromatize({ atoms: mol.atoms, bonds: aromatic });
+  }
+  return mol;
 }
 
 export function decodeState(str, maxAtoms) {
@@ -121,11 +139,7 @@ const b64urlToBytes = (s) =>
 
 export async function encodeStateAsync(mol) {
   if (typeof CompressionStream === 'undefined') return encodeState(mol);
-  const json = JSON.stringify({
-    a: mol.atoms.map((x) => [x.el, ...x.pos.map((v) => Math.round(v * 1000) / 1000), Number.isFinite(x.charge) ? Math.trunc(x.charge) : 0, x.nucleobase ?? null, x.stereoUnspecified ? 1 : 0]),
-    b: mol.bonds.map((x) => [x.i, x.j, x.order]),
-  });
-  const packed = await streamThrough(new TextEncoder().encode(json), new CompressionStream('deflate-raw'));
+  const packed = await streamThrough(new TextEncoder().encode(compact(mol)), new CompressionStream('deflate-raw'));
   return 'z' + bytesToB64url(packed);
 }
 

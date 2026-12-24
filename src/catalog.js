@@ -27,10 +27,34 @@ export function normaliseRecord(row) {
   };
 }
 
+// 화학식을 원소별 개수로 센다. 원소 순서(NaCl = ClNa)·대소문자·괄호가 달라도 같은 화학식이면 같은 값이 된다.
+// 대소문자를 무시하므로 비교할 레코드에 든 원소로만 읽는다. 읽을 수 없으면 null.
+function elementCounts(text, elements) {
+  const token = new RegExp(`(${elements.join('|')})(\\d*)|(\\()|\\)(\\d*)`, 'iy');
+  const stack = [new Map()];
+  while (token.lastIndex < text.length) {
+    const m = token.exec(text);
+    if (!m) return null;
+    if (m[3]) { stack.push(new Map()); continue; }
+    const group = m[1] ? new Map([[m[1].toLowerCase(), 1]]) : stack.pop();
+    if (!stack.length) return null;
+    const total = stack.at(-1);
+    for (const [el, n] of group) total.set(el, (total.get(el) ?? 0) + n * Number(m[2] || m[4] || 1));
+  }
+  return stack.length === 1 ? [...stack[0]].sort().join() : null;
+}
+function sameFormula(query, formula) {
+  const elements = [...new Set(formula.match(/[A-Z][a-z]?/g))].sort((a, b) => b.length - a.length);
+  if (!query || !elements.length) return false;
+  const counts = elementCounts(query, elements);
+  return counts !== null && counts === elementCounts(formula, elements);
+}
+
 export function searchCatalog(records, { query = '', category = 'all', sort = 'relevance' } = {}) {
-  const needle = query.trim().toLowerCase();
+  const needle = query.trim().normalize('NFKC').toLowerCase();
+  const formulaHit = (record) => sameFormula(needle, record.molecularFormula ?? '');
   const match = (record) => !needle || [record.name, record.commonName, record.molecularFormula, record.casNumber, record.canonicalSmiles]
-    .filter(Boolean).some((value) => String(value).toLowerCase().includes(needle));
+    .filter(Boolean).some((value) => String(value).toLowerCase().includes(needle)) || formulaHit(record);
   const result = records.filter((record) => (category === 'all' || record.category === category) && match(record));
   return result.sort((a, b) => {
     if (sort === 'mass-asc') return Number(a.molecularWeight ?? Infinity) - Number(b.molecularWeight ?? Infinity);
@@ -39,7 +63,7 @@ export function searchCatalog(records, { query = '', category = 'all', sort = 'r
     if (!needle) return (a.commonName ?? a.name).localeCompare(b.commonName ?? b.name);
     const score = (record) => {
       const values = [record.name, record.commonName, record.casNumber, record.molecularFormula].filter(Boolean).map((value) => String(value).toLowerCase());
-      if (values.includes(needle)) return 0;
+      if (values.includes(needle) || formulaHit(record)) return 0;
       if (values.some((value) => value.startsWith(needle))) return 1;
       return 2;
     };
@@ -117,7 +141,7 @@ const sourceHeaders = () => ({ apikey: SUPABASE.key, Authorization: `Bearer ${SU
 async function loadCatalogData() {
   if (SUPABASE.url && SUPABASE.key) {
     try {
-      const response = await fetch(`${SUPABASE.url}/rest/v1/molecule_catalog?select=*&order=name.asc`, { headers: sourceHeaders() });
+      const response = await fetch(`${SUPABASE.url}/rest/v1/molecule_catalog?select=*&order=name.asc`, { headers: sourceHeaders(), signal: AbortSignal.timeout(8000) });
       if (response.ok) {
         const rows = await response.json();
         if (rows.length >= 300) return { records: rows.map(normaliseRecord), source: 'Supabase' };

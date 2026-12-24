@@ -45,3 +45,22 @@ test('콘텐츠 보안 정책이 같은 출처의 스크립트만 허용하고 �
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/);
   assert.doesNotMatch(html, /\son\w+="/);
 });
+
+test('서비스 워커는 HTTP 캐시에 남은 옛 모듈을 새 배포와 섞지 않는다', async () => {
+  const handlers = {};
+  const requests = [];
+  const cache = { addAll: async (list) => { requests.push(...list); }, put: async () => {} };
+  const self = { addEventListener: (type, run) => { handlers[type] = run; }, skipWaiting() {}, location: { origin: 'https://site.test' } };
+  class Request { constructor(url, init) { Object.assign(this, { url, ...init }); } }
+  const fetch = async (request, init) => { requests.push({ url: request.url, ...init }); return { ok: false }; };
+  new Function('self', 'caches', 'fetch', 'Request', await source('service-worker.js'))(self, { open: async () => cache, match: async () => null }, fetch, Request);
+  let done;
+  handlers.install({ waitUntil: (p) => { done = p; } });
+  await done;
+  for (const [url, mode] of [['https://site.test/src/app.js', 'cors'], ['https://site.test/', 'navigate']]) {
+    handlers.fetch({ request: { url, mode, method: 'GET' }, respondWith: (p) => { done = p; } });
+    await done;
+  }
+  assert.ok(requests.length > 40);
+  assert.deepEqual(requests.filter((r) => r.cache !== 'no-cache'), []);
+});

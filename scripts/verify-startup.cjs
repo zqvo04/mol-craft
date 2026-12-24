@@ -25,15 +25,19 @@ const html = '<img src=x onerror="window.__injected = true">';
   const base = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
 
-  // external: 외부 요청에 답할 내용 { 주소 일부: 응답 }. 적지 않은 외부 요청은 모두 끊는다.
+  // external: 외부 요청에 답할 내용 { 주소 일부: 응답 }. 적지 않은 외부 요청은 모두 끊고, 'hang'이면 답을 주지 않는다.
   const open = async ({ init, external = {}, serviceWorkers = 'block', block } = {}) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers });
     if (init) await context.addInitScript(init);
     await context.route(/^https:/, (route) => {
       const hit = Object.entries(external).find(([part]) => route.request().url().includes(part));
+      if (hit?.[1] === 'hang') return undefined;
       return hit ? route.fulfill({ ...hit[1], headers: cors }) : route.abort();
     });
     if (block) await context.route(`**/${block}`, (route) => route.abort());
+    // 모듈 안의 state는 전역이 아니므로 검증용으로만 노출한다.
+    await context.route('**/src/app.js', (route) => (block === 'src/app.js' ? route.abort()
+      : route.fulfill({ contentType: 'text/javascript', body: `${readFileSync(path.join(root, 'src/app.js'), 'utf8')}\nwindow.__state = state;` })));
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -79,13 +83,14 @@ const html = '<img src=x onerror="window.__injected = true">';
     assert.equal(await injected(), false, '검증을 지나치더라도 콘텐츠 보안 정책이 막아야 한다');
   });
 
+  const mine = link([['O', 0, 0, 0], ['O', 1.4, 0, 0]], [[0, 1, 1]]).slice(3);
   const broken = { '미지원 원소': link([['Fe', 0, 0, 0]]), '없는 원자와의 결합': link([['C', 0, 0, 0]], [[0, 9, 1]]), '잘못된 좌표': link([['C', null, 'x', 0]]), '없는 단축 링크': '#g=abcdefghij' };
   for (const [name, hash] of Object.entries(broken)) {
     await scenario(`손상된 링크(${name})는 알리고 작업을 지킨다`, {}, async ({ page, go, text, errors }) => {
       await go(hash); // 첫 방문: 기본 분자의 '완성' 알림에 덮이지 않아야 한다.
       assert.match(await text('toast-text'), /공유 구조를 열 수 없습니다/);
-      await go(link([['O', 0, 0, 0], ['O', 1.4, 0, 0]], [[0, 1, 1]]));
-      await page.waitForTimeout(600); // 자동 저장(400 ms)
+      await page.waitForTimeout(600); // 자동 저장(400 ms)이 끝난 뒤 내 작업을 넣는다.
+      await page.evaluate((value) => localStorage.setItem('molcraft:last', value), mine);
       await go(hash);
       assert.match(await text('learning-overview'), /^2개 원자/);
       assert.deepEqual(errors, []);
@@ -96,6 +101,148 @@ const html = '<img src=x onerror="window.__injected = true">';
   await scenario('단축 링크', { external: { 'rpc/get_shared': { json: [row] } } }, async ({ go, text }) => {
     await go('#g=abcdefghij');
     assert.match(await text('learning-overview'), /^1개 원자/);
+  });
+
+  const nitrogen = link([['N', 0, 0, 0]]);
+  const saved = (page) => page.evaluate(() => localStorage.getItem('molcraft:last'));
+  const atoms = async ({ text }) => Number.parseInt(await text('learning-overview'), 10);
+  const visitWithWork = async ({ page, go }, hash) => {
+    await go();
+    await page.waitForTimeout(600); // 첫 방문의 자동 저장(400 ms)이 끝난 뒤 내 작업을 넣는다.
+    await page.evaluate((value) => localStorage.setItem('molcraft:last', value), mine);
+    await go(hash);
+    await page.waitForTimeout(600);
+  };
+
+  await scenario('공유 링크를 열어 보기만 하면 저장된 내 작업이 남고, 되돌리기로 돌아간다', {}, async (app) => {
+    const { page, go } = app;
+    await visitWithWork(app, nitrogen);
+    assert.equal(await atoms(app), 1);
+    assert.equal(await saved(page), mine);
+    await page.click('#undo');
+    assert.equal(await atoms(app), 2);
+    await go();
+    assert.equal(await atoms(app), 2);
+  });
+
+  await scenario('공유 링크로 연 구조를 편집하고 새로고침해도 편집이 남는다', {}, async (app) => {
+    const { page } = app;
+    await visitWithWork(app, nitrogen);
+    await page.evaluate(() => document.getElementById('fill-h').click());
+    await page.waitForTimeout(600);
+    await page.reload();
+    await page.waitForFunction(() => document.documentElement.dataset.ready !== undefined);
+    assert.equal(await atoms(app), 4);
+  });
+
+  await scenario('열린 탭에 붙여 넣은 공유 링크도 열리고, 스테이지 중에는 나간 뒤에 열린다', {}, async (app) => {
+    const { page, go, errors } = app;
+    await go();
+    const before = await atoms(app);
+    const paste = (hash) => page.evaluate((value) => { location.hash = value; }, hash);
+    await paste(nitrogen);
+    await page.waitForFunction(() => window.__state.mol.atoms.length === 1);
+    await page.click('#undo');
+    assert.equal(await atoms(app), before);
+    await page.click('#stage-open');
+    await page.click('[data-stage="1-1"]');
+    const stage = await page.evaluate(() => JSON.stringify(window.__state.mol));
+    await paste(nitrogen);
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => JSON.stringify(window.__state.mol)), stage);
+    await page.evaluate(() => document.getElementById('stage-leave').click());
+    await page.waitForFunction(() => window.__state.mol.atoms.length === 1 && window.__state.mol.atoms[0].el === 'N');
+    await paste(broken['미지원 원소']);
+    await page.waitForFunction(() => /공유 구조를 열 수 없습니다/.test(document.getElementById('toast-text').textContent));
+    assert.equal(await atoms(app), 1);
+    assert.deepEqual(errors, []);
+  });
+
+  await scenario('예제 변경·구조 최적화·이면각 회전을 되돌리고, 리플레이는 다른 분자를 건드리지 않는다', {}, async (app) => {
+    const { page, go, errors } = app;
+    await go();
+    const mol = () => page.evaluate(() => JSON.stringify(window.__state.mol.atoms.map((a) => [a.el, ...a.pos.map((v) => v.toFixed(2))])));
+    const pick = (key) => page.evaluate((value) => { const s = document.getElementById('preset'); s.value = value; s.dispatchEvent(new Event('change')); }, key);
+    const slide = (id, value) => page.evaluate(([k, v]) => { const s = document.getElementById(k); s.value = v; s.dispatchEvent(new Event('input')); }, [id, value]);
+    const undoTo = async (expected) => { await page.click('#undo'); assert.equal(await mol(), expected); };
+    const start = await mol();
+    await pick('ethane');
+    const ethane = await mol();
+    await undoTo(start);
+    await pick('ethane');
+
+    const chain = await page.evaluate(() => {
+      const { bonds, atoms } = window.__state.mol;
+      const h = (c) => bonds.flatMap((b) => (b.i === c ? [b.j] : b.j === c ? [b.i] : [])).find((i) => atoms[i].el === 'H');
+      return (window.__state.selection = [h(0), 0, 1, h(1)]);
+    });
+    assert.equal(chain.length, 4);
+    const steps = await page.evaluate(() => window.__state.undoStack.length);
+    for (const angle of [10, 40, 90]) await slide('dihedral', angle);
+    assert.notEqual(await mol(), ethane);
+    assert.equal(await page.evaluate(() => window.__state.undoStack.length), steps + 1, '한 번 끄는 동안 한 단계만 쌓인다');
+    await undoTo(ethane);
+
+    await page.evaluate(() => { window.__state.mol.atoms[2].pos[0] += 0.4; });
+    const bent = await mol();
+    await page.evaluate(() => document.getElementById('minimize').click());
+    assert.notEqual(await mol(), bent);
+    assert.equal(await page.isEnabled('#replay'), true);
+    await slide('replay', 0);
+    await undoTo(bent);
+    assert.equal(await page.isEnabled('#replay'), false);
+
+    await page.evaluate(() => document.getElementById('minimize').click());
+    await pick('water');
+    const water = await mol();
+    assert.equal(await page.isEnabled('#replay'), false);
+    await slide('replay', 0);
+    assert.equal(await mol(), water);
+    assert.deepEqual(errors, []);
+  });
+
+  await scenario('클립보드가 막히면 링크를 직접 복사할 수 있게 보여 준다', {
+    init: () => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new DOMException('denied', 'NotAllowedError')) } }),
+  }, async ({ page, go, errors }) => {
+    await go();
+    for (const id of ['share', 'share-short']) {
+      const shown = page.waitForEvent('dialog', { timeout: 5000 });
+      await page.evaluate((k) => { document.getElementById(k).click(); }, id);
+      const dialog = await shown;
+      assert.match(dialog.defaultValue(), /^http.*#s=z/);
+      await dialog.dismiss();
+    }
+    assert.deepEqual(errors, []);
+  });
+
+  await scenario('수소 채우기는 더한 수와 뗀 수를 알리고 화면을 맞춘다', {}, async (app) => {
+    const { page, go, text } = app;
+    const ammonium = [['N', 0, 0, 0], ['H', 0.6, 0.6, 0.6], ['H', -0.6, -0.6, 0.6], ['H', -0.6, 0.6, -0.6], ['H', 0.6, -0.6, -0.6]];
+    const bonds = [[0, 1, 1], [0, 2, 1], [0, 3, 1], [0, 4, 1]];
+    const fill = () => page.evaluate(() => document.getElementById('fill-h').click());
+    await go(link(ammonium, bonds));
+    await fill();
+    assert.equal(await text('toast-text'), '수소 1개 제거');
+    assert.equal(await atoms(app), 4);
+    const steps = () => page.evaluate(() => [window.__state.undoStack.length, window.__state.undoLabels.length]);
+    const before = await steps();
+    await fill();
+    assert.equal(await text('toast-text'), '채울 빈 자리가 없습니다');
+    assert.deepEqual(await steps(), before);
+    await go(link([...ammonium, ['C', 8, 0, 0], ['H', 9, 0, 0], ['H', 8, 1, 0], ['H', 8, 0, 1]], [...bonds, [5, 6, 1], [5, 7, 1], [5, 8, 1]]));
+    await fill();
+    assert.equal(await text('toast-text'), '수소 1개 추가 · 1개 제거');
+    await page.click('#undo');
+    assert.equal(await atoms(app), 9);
+  });
+
+  await scenario('서버가 답을 주지 않아도 앱과 카탈로그가 열린다', { external: { 'supabase.co': 'hang' } }, async ({ page, text }) => {
+    await page.goto(`${base}#g=abcdefghij`);
+    await page.click('#catalog-open'); // 단축 링크와 카탈로그가 함께 기다린다.
+    await page.waitForFunction(() => document.documentElement.dataset.ready !== undefined && document.querySelector('.catalog-card'), null, { timeout: 15_000 });
+    assert.match(await text('catalog-status'), /^local catalogue/);
+    assert.match(await text('toast-text'), /공유 구조를 열 수 없습니다/);
+    assert.equal(await page.isEnabled('#stage-open'), true);
   });
 
   await scenario('저장소가 막혀도 쓸 수 있다', {

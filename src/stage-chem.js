@@ -1,6 +1,6 @@
 import {
   createMolecule, addAtom, addBond, bondBetween, neighbors, removeAtom, pruneAtom, branchAtoms,
-  findRings, aromatize, atomCharge, chargeValenceCap,
+  findRings, aromatize, kekulize, atomCharge, chargeValenceCap,
 } from './model.js';
 import { MAX_VALENCE } from './params.js';
 import { add, cross, dihedralDeg, distance, dot, rotateAround, scale, sub, unit } from './geom.js';
@@ -107,30 +107,6 @@ function markAromatic(mol) {
       || (mol.atoms[i].el !== 'C' && atomCharge(mol.atoms[i]) <= 0));
     if (conjugated) aromatize({ atoms: mol.atoms, bonds: ringBonds });
   }
-}
-
-// 1.5차 결합을 교대하는 단일·이중결합으로 되돌린다. 편집을 정수 차수에서 하고 나중에 다시
-// 표시하면, 고리를 끊었을 때 낡은 방향족 타입·비공유쌍 표시가 남지 않는다.
-function kekulize(mol) {
-  for (const a of mol.atoms) {
-    delete a.type; delete a.aromaticLonePair; delete a.aromaticPiContribution;
-  }
-  const aromatic = mol.bonds.filter((b) => b.order === 1.5);
-  for (const b of aromatic) b.order = 1;
-  const needs = new Set(aromatic.flatMap((b) => [b.i, b.j]).filter((i) => implicitH(mol, i) > 0));
-  const match = () => {
-    const [i] = needs;
-    if (i === undefined) return true;
-    for (const b of aromatic) {
-      const j = b.i === i ? b.j : b.j === i ? b.i : -1;
-      if (!needs.has(j)) continue;
-      needs.delete(i); needs.delete(j); b.order = 2;
-      if (match()) return true;
-      needs.add(i); needs.add(j); b.order = 1;
-    }
-    return false;
-  };
-  match();
 }
 
 // ---- 3D 생성 ----------------------------------------------------------------

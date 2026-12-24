@@ -509,3 +509,13 @@ test('substituteHydrogen: 메탄의 H를 C로 바꾸면 완결된 에탄이 된�
   substituteHydrogen(o, 2, 'O');
   assert.equal(formula(o), 'CH4O', '메탄올: 산소에는 H 하나만 채운다');
 });
+
+test('syncHydrogens는 더한 수소와 뗀 수소를 따로 알려 준다', () => {
+  const m = createMolecule();
+  addAtom(m, 'N', [0, 0, 0]);
+  for (const pos of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [-1, 0, 0]]) addBond(m, 0, addAtom(m, 'H', pos));
+  const c = addAtom(m, 'C', [6, 0, 0]);
+  for (const pos of [[7, 0, 0], [6, 1, 0], [6, 0, 1]]) addBond(m, c, addAtom(m, 'H', pos));
+  assert.deepEqual(syncHydrogens(m), { added: 1, removed: 1 });
+  assert.deepEqual(syncHydrogens(m), { added: 0, removed: 0 });
+});
