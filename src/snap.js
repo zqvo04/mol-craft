@@ -104,6 +104,7 @@ export function canBond(mol, i, j) {
 // 이중결합을 못 만들어 C2H5O2(결합 1개짜리 산소 = 라디칼)라는 존재하지 않는 분자가 나왔다.
 // bond는 mol.bonds의 원소를 그대로 받아 제자리에서 고친다(addBond가 이미 같은 규약이다).
 export function cycleBondOrder(mol, bond) {
+  if (bond.order === 1.5) return { ok: false, reason: 'aromatic' };
   const next = bond.order >= 3 ? 1 : bond.order + 1;
   const delta = next - bond.order;
   if (delta > 0) {
@@ -427,6 +428,7 @@ export function substituteHydrogen(mol, h, el) {
 // 골격식 규칙 3(해석): 무거운 원자마다 부족한 H를 실제 원자로 채우고, 원자가를 넘겨
 // 붙어있는 H는 뗀다. 2D에서 탄소 골격만 그려도(사용자가 H를 신경 쓸 필요 없이) 이 함수
 // 한 번으로 3D 최적화가 가능한 완전한 분자가 된다 — 2D/3D 사이에 별도 좌표 변환은 없다.
+// 더한 수와 뗀 수를 돌려준다.
 export function syncHydrogens(mol) {
   // 1단계: 부족분을 채운다. addAtom은 끝에만 추가하므로 이 루프가 도는 동안
   // 기존(무거운 원자의) 인덱스는 절대 밀리지 않는다 — 새로 붙인 H를 다시 순회하지도 않는다.
@@ -445,6 +447,7 @@ export function syncHydrogens(mol) {
 
   // 2단계: 원자가 초과분을 뗀다. removeAtom은 인덱스를 재정렬하므로, 지울 대상을 전부
   // 모아 내림차순 한 번에 처리한다(app.js의 다중 삭제와 동일한 안전 패턴).
+  const added = mol.atoms.length - heavyCount;
   const toRemove = [];
   for (let i = 0; i < mol.atoms.length; i++) {
     if (mol.atoms[i].el === 'H') continue;
@@ -456,5 +459,7 @@ export function syncHydrogens(mol) {
       deficit++;
     }
   }
-  for (const i of [...new Set(toRemove)].sort((a, b) => b - a)) removeAtom(mol, i);
+  const removed = [...new Set(toRemove)].sort((a, b) => b - a);
+  for (const i of removed) removeAtom(mol, i);
+  return { added, removed: removed.length };
 }

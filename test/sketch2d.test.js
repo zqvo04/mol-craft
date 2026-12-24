@@ -378,3 +378,30 @@ test('renderSVG 고리 입체중심: 결합이 전부 고리 안이면 명시적
   assert.equal(w(a) + w(b), 2); // 두 중심 x 두 거울상 = 쐐기 2개, 파선 2개
   assert.notEqual(a, b);
 });
+
+test('layout: 떨어진 고리와 가지가 있어도 결합 길이가 1이고 원자가 겹치지 않는다', async () => {
+  const { parseSmiles } = await import('../src/stage-chem.js');
+  const smiles = {
+    '바이페닐': 'C1=CC=C(C=C1)C2=CC=CC=C2',
+    '비스페놀 A': 'CC(C)(C1=CC=C(C=C1)O)C2=CC=C(C=C2)O',
+    '과당': 'C1C(C(C(C(O1)(CO)O)O)O)O',
+    '살부타몰': 'CC(C)(C)NCC(C1=CC(=C(C=C1)O)CO)O',
+    '니코틴': 'CN1CCCC1C2=CN=CC=C2',
+    '설탕': 'C(C1C(C(C(C(O1)OC2(C(C(C(O2)CO)O)O)CO)O)O)O)O',
+  };
+  for (const [name, text] of Object.entries(smiles)) {
+    const m = parseSmiles(text);
+    const pos = layout(m);
+    for (const b of m.bonds) assert.ok(Math.abs(dist(pos.get(b.i), pos.get(b.j)) - 1) < 1e-6, `${name} ${b.i}-${b.j}`);
+    const points = [...pos.values()];
+    points.forEach((p, i) => points.slice(0, i).forEach((q) => assert.ok(dist(p, q) > 0.5, `${name} 겹침 ${dist(p, q)}`)));
+  }
+});
+
+test('findRings: 융합 고리에서 닫는 결합들이 한 고리에 몰려도 나머지 고리를 찾는다(트립토판)', async () => {
+  const { parseSmiles } = await import('../src/stage-chem.js');
+  const m = parseSmiles('C1=CC=C2C(=C1)C(=CN2)CC(C(=O)O)N');
+  assert.deepEqual(findRings(m).map((r) => r.length).sort(), [5, 6]);
+  const pos = layout(m);
+  for (const b of m.bonds) assert.ok(Math.abs(dist(pos.get(b.i), pos.get(b.j)) - 1) < 1e-6, `${b.i}-${b.j}`);
+});

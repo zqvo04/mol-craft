@@ -1,4 +1,4 @@
-import { neighbors, findRings, bondBetween } from './model.js';
+import { neighbors, findRings, bondBetween, kekulized } from './model.js';
 import { implicitH, stability, formula } from './snap.js';
 import { assignRS } from './learning.js';
 
@@ -52,8 +52,8 @@ function setPolygonFromIndex(ring, k0, center, R, angle0, step, pos) {
 }
 
 // 고리 하나를 배치한다: 이미 배치된 변이 있으면(융합) 그 변을 공유하는 정n각형으로 반사,
-// 이미 배치된 원자가 하나면(스피로) 그 점을 한 꼭짓점으로 반대쪽에, 없으면(새 고리계) 빈 자리에.
-function placeOneRing(ring, pos) {
+// 이미 배치된 원자가 하나면(스피로·가지 끝의 고리) 그 점을 한 꼭짓점으로 반대쪽에, 없으면(새 고리계) 빈 자리에.
+function placeOneRing(mol, ring, pos) {
   const n = ring.length;
   const R = 1 / (2 * Math.sin(Math.PI / n));
 
@@ -68,8 +68,8 @@ function placeOneRing(ring, pos) {
     const apothem = R * Math.cos(Math.PI / n);
     const c1 = add2(mid, scale2(perp, apothem));
     const c2 = sub2(mid, scale2(perp, apothem));
-    const away = centroid(pos);
-    const center = dist2(c1, away) > dist2(c2, away) ? c1 : c2; // 기존 구조에서 먼 쪽으로 확장
+    const crowd = (c) => [...pos.values()].reduce((s, p) => s + 1 / (dist2(c, p) ** 2 + 0.01), 0);
+    const center = crowd(c1) < crowd(c2) ? c1 : c2; // 덜 붐비는 쪽으로 확장
     const angleA = Math.atan2(p1[1] - center[1], p1[0] - center[0]);
     const angleB = Math.atan2(p2[1] - center[1], p2[0] - center[0]);
     let delta = angleB - angleA;
@@ -86,18 +86,21 @@ function placeOneRing(ring, pos) {
     return;
   }
   const known = pos.get(ring[spiroK]);
-  const dir = unit2(sub2(known, centroid(pos))); // 기존 구조 반대쪽으로 새 고리를 튕겨낸다
+  // 이미 배치된 이웃들의 반대쪽으로 새 고리를 튕겨낸다
+  const dir = unit2(heavyNeighbors(mol, ring[spiroK]).filter((a) => pos.has(a))
+    .reduce((s, a) => add2(s, sub2(known, pos.get(a))), [0, 0]));
   const center = add2(known, scale2(dir, R));
   const angle0 = Math.atan2(known[1] - center[1], known[0] - center[0]);
   setPolygonFromIndex(ring, spiroK, center, R, angle0, 2 * Math.PI / n, pos);
 }
 
-function placeRings(rings, pos) {
-  const remaining = [...rings];
-  while (remaining.length) {
-    let idx = remaining.findIndex((r) => r.some((a) => pos.has(a)));
-    if (idx === -1) idx = 0;
-    placeOneRing(remaining.splice(idx, 1)[0], pos);
+// 배치된 원자에 닿아 있는 고리를 모두 놓는다. 많이 놓인 고리(융합)부터 한다.
+function placeRings(mol, rings, pos) {
+  const placed = (r) => r.filter((a) => pos.has(a)).length;
+  while (true) {
+    const next = rings.filter((r) => placed(r) > 0 && placed(r) < r.length).sort((a, b) => placed(b) - placed(a))[0];
+    if (!next) return;
+    placeOneRing(mol, next, pos);
   }
 }
 
@@ -119,14 +122,29 @@ export function nextChainDir(mol, parent, pos, sign) {
   return norm2(avg) > 1e-6 ? scale2(unit2(avg), -1) : [1, 0];
 }
 
-function placeChainAtom(mol, v, parent, parentDepth, pos) {
-  const sign = parentDepth % 2 === 0 ? 1 : -1;
-  const dir = nextChainDir(mol, parent, pos, sign);
-  pos.set(v, add2(pos.get(parent), scale2(dir, BOND_LEN)));
+// 기본 방향이 다른 원자와 겹치면 차례로 시험할 회전각. ±120°는 지그재그를 반대로 꺾는 것이다.
+const TURNS = [0, 120, -120, 60, -60, 90, -90, 30, -30, 150, -150, 180];
+const MIN_GAP = 0.75;
+
+// v와, v에 달린 고리를 놓는다. 고리는 사슬이 닿은 뒤에 놓아야 가지 결합이 늘어나지 않는다.
+function placeChainAtom(mol, rings, v, parent, parentDepth, pos) {
+  const base = nextChainDir(mol, parent, pos, parentDepth % 2 === 0 ? 1 : -1);
+  let best = null;
+  for (const turn of TURNS) {
+    const trial = new Map(pos);
+    trial.set(v, add2(pos.get(parent), scale2(rotate2(base, turn * Math.PI / 180), BOND_LEN)));
+    placeRings(mol, rings, trial);
+    const fresh = [...trial].slice(pos.size);
+    const gap = Math.min(...fresh.flatMap(([, p]) => [...pos.values()].map((q) => dist2(p, q))));
+    if (!best || gap > best.gap + 1e-6) best = { gap, fresh };
+    if (gap > MIN_GAP) break;
+  }
+  for (const [i, p] of best.fresh) pos.set(i, p);
+  return best.fresh.map(([i]) => i);
 }
 
 // 이미 배치된 원자들(고리 또는 시드)에서 BFS로 나머지 사슬/가지를 뻗는다.
-function growChains(mol, pos) {
+function growChains(mol, rings, pos) {
   const depth = new Map([...pos.keys()].map((k) => [k, 0]));
   const queue = [...pos.keys()];
   let qi = 0;
@@ -134,9 +152,9 @@ function growChains(mol, pos) {
     const u = queue[qi++];
     for (const v of heavyNeighbors(mol, u)) {
       if (pos.has(v)) continue;
-      placeChainAtom(mol, v, u, depth.get(u), pos);
-      depth.set(v, depth.get(u) + 1);
-      queue.push(v);
+      const fresh = placeChainAtom(mol, rings, v, u, depth.get(u), pos);
+      for (const i of fresh) depth.set(i, fresh.length > 1 ? 0 : depth.get(u) + 1);
+      queue.push(...fresh);
     }
   }
 }
@@ -155,17 +173,20 @@ export function layout(mol) {
   if (heavy.length === 1) { pos.set(heavy[0], [0, 0]); return pos; }
 
   const rings = findRings(mol);
-  if (rings.length) placeRings(rings, pos);
+  const startRing = (ring) => { placeOneRing(mol, ring, pos); placeRings(mol, rings, pos); };
+  if (rings.length) startRing(rings[0]);
   else pos.set(pickSeed(mol, heavy), [0, 0]);
 
   // 새 조각을 시작한 뒤에도 골격식이 깨지지 않도록 모든 연결 성분을 배치한다.
   // 기존 growChains는 첫 시드와 연결된 성분만 방문하므로, 남은 무거운 원자를 오른쪽 빈
   // 자리에서 새 시드로 시작해 다시 성장시킨다.
   while (true) {
-    growChains(mol, pos);
+    growChains(mol, rings, pos);
     const unplaced = heavy.find((i) => !pos.has(i));
     if (unplaced === undefined) break;
-    pos.set(unplaced, nextFreeSpot(pos));
+    const ring = rings.find((r) => !r.some((i) => pos.has(i)));
+    if (ring) startRing(ring);
+    else pos.set(unplaced, nextFreeSpot(pos));
   }
   // 교재식 방향: 첫 결합을 수평에서 -30°로 고정해 사슬이 수평 축의 /\/\ 지그재그로 보이게 한다.
   // 분자 전체(PCA)로 정하면 원자를 하나 붙일 때마다 그림 전체가 돌거나 뒤집혀(2D 편집 중) 쓰지 않는다.
@@ -357,7 +378,7 @@ export function renderSVG(mol, { scale = 42, ghost = null, bondPreview = null, s
       + `<circle data-atom="${center}" cx="${CX}" cy="${CY}" r="14" fill="transparent" style="cursor:pointer"/></svg>`;
   }
 
-  const heavyBonds = mol.bonds.filter((b) => mol.atoms[b.i].el !== 'H' && mol.atoms[b.j].el !== 'H');
+  const heavyBonds = kekulized(mol).bonds.filter((b) => mol.atoms[b.i].el !== 'H' && mol.atoms[b.j].el !== 'H');
   const rings = findRings(mol);
   const st = stability(mol);
   const badAtoms = new Set(st.issues.map((x) => x.atom));

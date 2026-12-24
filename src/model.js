@@ -174,6 +174,14 @@ export function findRings(mol) {
       }
     }
   }
+  // 두 비트리 간선의 최소 고리가 같으면 융합 고리 하나가 빠진다. 아직 어느 고리에도 없는 결합에서 마저 찾는다.
+  for (const u of heavy) {
+    for (const v of adj(u)) {
+      if (v <= u || rings.some((r) => r.includes(u) && r.includes(v))) continue;
+      const ring = smallestRingThroughEdge(adj, u, v);
+      if (ring) rings.push(ring);
+    }
+  }
   const seenKeys = new Set();
   return rings.filter((r) => {
     const key = [...r].sort((a, b) => a - b).join(',');
@@ -220,6 +228,45 @@ export function aromatize(mol) {
   }
 }
 
+// 1.5차 결합을 교대하는 단일·이중결합으로 되돌린다. 짝이 맞지 않는 고리(편집 중 원자를 뗀 경우)는
+// 짝 없이 남는 원자를 가장 적게 둔다. steps는 외부 링크의 이상한 그래프에서 탐색이 끝나지 않는 것을 막는다.
+export function kekulize(mol) {
+  const lonePairs = new Set(mol.atoms.flatMap((a, i) => (a.aromaticLonePair ? [i] : [])));
+  for (const a of mol.atoms) {
+    delete a.type; delete a.aromaticLonePair; delete a.aromaticPiContribution;
+  }
+  const aromatic = mol.bonds.filter((b) => b.order === 1.5);
+  for (const b of aromatic) b.order = 1;
+  const needs = new Set(aromatic.flatMap((b) => [b.i, b.j])
+    .filter((i) => !lonePairs.has(i) && chargeValenceCap(mol.atoms[i]) > valenceUsed(mol, i)));
+  const links = new Map([...needs].map((i) => [i, aromatic.filter((b) => b.i === i || b.j === i)]));
+  const open = (i) => links.get(i).filter((b) => needs.has(b.i === i ? b.j : b.i));
+  let steps = 0;
+  const match = (misses) => {
+    if (!needs.size || ++steps > 2000) return true;
+    const i = [...needs].reduce((a, b) => (open(b).length < open(a).length ? b : a)); // 선택지가 적은 원자부터
+    const options = open(i);
+    needs.delete(i);
+    for (const b of options) {
+      const j = b.i === i ? b.j : b.i;
+      needs.delete(j); b.order = 2;
+      if (match(misses)) return true;
+      needs.add(j); b.order = 1;
+    }
+    if (misses > 0 && match(misses - 1)) return true;
+    needs.add(i);
+    return false;
+  };
+  for (let misses = 0; !match(misses); misses++);
+}
+
+// 원본은 그대로 두고 그림·파일로 내보낼 케쿨레 구조를 만든다.
+export function kekulized(mol) {
+  const copy = { ...mol, atoms: mol.atoms.map((a) => ({ ...a })), bonds: mol.bonds.map((b) => ({ ...b })) };
+  kekulize(copy);
+  return copy;
+}
+
 export const bondOrderSum = (mol, i) =>
   mol.bonds.filter((b) => b.i === i || b.j === i).reduce((s, b) => s + b.order, 0);
 
@@ -228,13 +275,10 @@ export const bondOrderSum = (mol, i) =>
 // 빼야 한다. 일반 C_R·피리딘형 N은 이 보정 대상이 아니다.
 export function valenceUsed(mol, i) {
   const raw = bondOrderSum(mol, i);
-  // 퓨린처럼 융합된 방향족 고리의 공유 원자는 1.5 결합 세 개를 기계적으로 더하면
-  // 4.5가 된다. 이는 공명 평균 결합차수의 표현 방식에서 생기는 중복이므로, 교육용
-  // 템플릿에 한해 π 분획 1.5를 보정해 정상 sp² 원자가로 해석한다.
-  if (mol.atoms[i]?.aromaticFused) return raw - 1.5;
-  if (!mol.atoms[i]?.aromaticLonePair) return raw;
   const aromaticCount = mol.bonds.filter((bond) => (bond.i === i || bond.j === i) && bond.order === 1.5).length;
-  return raw - aromaticCount * 0.5;
+  if (mol.atoms[i]?.aromaticLonePair) return raw - aromaticCount * 0.5;
+  // 융합 고리의 공유 원자는 1.5 결합 세 개를 더하면 4.5가 되지만, 이중결합은 하나뿐이라 원자가는 4다.
+  return aromaticCount === 3 ? raw - 0.5 : raw;
 }
 
 // j-k 결합에서 k쪽에 붙은 원자 집합(k 포함). j에 도달하면 고리이므로 null.

@@ -65,3 +65,17 @@ test('2D SDF에서 만든 3D 구조는 쐐기의 R/S를 보존하고 미지정 �
     assert.ok(stability(m).score >= 88, `${name}: 최적화 후 안정도 ${stability(m).score}`);
   }
 });
+
+test('searchCatalog는 원소 순서와 대소문자가 달라도 같은 화학식을 찾는다', () => {
+  const salts = [['Salt', 'ClNa'], ['Caustic soda', 'HNaO'], ['Ammonia', 'H3N'], ['Vitriol', 'H2O4S'], ['Slaked lime', 'CaH2O2'], ['Carbon monoxide', 'CO'], ['Sucrose', 'C12H22O11']]
+    .map(([commonName, molecularFormula], id) => ({ id, name: commonName, commonName, molecularFormula }));
+  const top = (query) => searchCatalog(salts, { query })[0]?.commonName;
+  assert.equal(top('NaCl'), 'Salt');
+  assert.equal(top('NaOH'), 'Caustic soda');
+  assert.equal(top('NH3'), 'Ammonia');
+  assert.equal(top('h2so4'), 'Vitriol');
+  assert.equal(top('Ca(OH)2'), 'Slaked lime');
+  assert.equal(top('OC'), 'Carbon monoxide');
+  assert.equal(searchCatalog(salts, { query: 'Na2Cl' }).length, 0);
+  assert.equal(searchCatalog(salts, { query: '(((' }).length, 0);
+});

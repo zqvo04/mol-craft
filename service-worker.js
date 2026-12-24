@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mol-craft-shell-v8';
+const CACHE_NAME = 'mol-craft-shell-v9';
 const APP_SHELL = [
   './', './index.html', './about.html', './offline.html', './manifest.webmanifest', './icons/mol-craft-icon.svg',
   './vendor/3Dmol-3.0.0.min.js', './src/boot.js', './src/theme.js', './src/config.js', './src/molecules.catalog.json',
@@ -12,8 +12,9 @@ const APP_SHELL = [
   './src/stages/w09-acids-amines.js', './src/stages/w10-spectroscopy.js', './src/stages/w11-life.js'
 ];
 
+// 앱 모듈은 HTTP 캐시(max-age=600)에 남은 사본을 쓰지 않고 서버에 바뀌었는지 묻는다 — 옛 모듈과 새 모듈이 섞이면 앱이 시작하지 못한다.
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'no-cache' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -32,14 +33,14 @@ self.addEventListener('fetch', (event) => {
   };
   if (event.request.mode === 'navigate') {
     const isApp = /\/(index\.html)?$/.test(url.pathname); // 다른 문서가 앱 첫 화면 자리를 차지하지 않게 한다.
-    event.respondWith(fetch(event.request).then((response) => (isApp ? keep('./index.html', response) : response))
+    event.respondWith(fetch(event.request, { cache: 'no-cache' }).then((response) => (isApp ? keep('./index.html', response) : response))
       .catch(() => caches.match(isApp ? './index.html' : event.request).then((response) => response || caches.match('./offline.html'))));
     return;
   }
   // HTML과 ES 모듈은 새 배포를 우선해 오래된 UI가 캐시에 고정되지 않게 한다.
   // 연결이 끊긴 경우에만 마지막으로 정상 응답한 셸을 사용한다.
   if (url.origin === self.location.origin && (url.pathname.endsWith('.html') || url.pathname.includes('/src/'))) {
-    event.respondWith(fetch(event.request).then((response) => keep(event.request, response))
+    event.respondWith(fetch(event.request, { cache: 'no-cache' }).then((response) => keep(event.request, response))
       .catch(() => caches.match(event.request).then((response) => response || Response.error())));
     return;
   }

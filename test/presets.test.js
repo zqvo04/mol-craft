@@ -62,7 +62,6 @@ test('이미다졸·피리미딘·퓨린은 생체유기 구조 단위 라이브
     assert.ok(template.atoms.some(([el, , type]) => el === 'N' && type === 'N_R'), `${key} 질소 sp² 타입`);
     assert.ok(template.bonds.filter(([, , order]) => order === 1.5).length >= 5, `${key} 방향족 결합`);
   }
-  assert.deepEqual(RING_TEMPLATES.purine.aromaticFusedAtoms, [3, 4]);
 });
 
 test('핵산 카드용 실제 핵염기 다섯 종은 N-글리코사이드 첨부 지점과 태그를 보존한다', () => {

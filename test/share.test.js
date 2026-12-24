@@ -44,3 +44,11 @@ test('getShared가 행을 반환하고, 없으면 null', async () => {
   );
   assert.equal(await getShared('abcdefghij', { fetchImpl: okFetch([]) }), null);
 });
+
+test('응답이 없는 서버를 끝없이 기다리지 않도록 시간 제한을 건다', async () => {
+  const signals = [];
+  const spy = async (url, options) => { signals.push(options.signal); return okFetch([])(); };
+  await putShared('zABC', '', { fetchImpl: spy });
+  await getShared('abcdefghij', { fetchImpl: spy });
+  assert.ok(signals.length === 2 && signals.every((signal) => signal instanceof AbortSignal));
+});
